@@ -110,59 +110,69 @@ main:
             : "${CNB_TOKEN:?流水线临时令牌缺失}"
             AUTH="Authorization: Bearer $CNB_TOKEN"
             JSON='Content-Type: application/json'
-            # 所有 API 调用都保留 HTTP 状态与响应体，失败可从日志直接定位
             # CNB API 要求显式 Accept（curl 默认 */* 会 406）
             ACCEPT='Accept: application/json'
-            # 临时响应文件放工作区：部分构建机的 /tmp 不可写，curl 会报 (23) 写失败
-            RTMP="$PWD/.release-tmp"
-            mkdir -p "$RTMP"
-            apijson() { # method url outfile [json-body] -> 响应体落盘，stdout 打印状态码
-              m=$1; u=$2; out=$3; b=${4:-}
+            # 发布步骤曾在个别构建机出现 curl (23) 写文件失败；响应体一律经
+            # stdout 捕获不落盘，逐次打印调用与状态码，失败可从日志直接定位
+            echo "==> host=$(hostname) pwd=$(pwd)"
+            curl --version | head -n 1
+            df -h . || true
+            PT=ufi-probe.$$; if printf x > "$PT" 2>/dev/null; then echo "==> workspace write OK"; rm -f "$PT"; else echo "==> workspace write FAILED"; fi
+            HTTP_CODE=
+            BODY=
+            apijson() { # method url [json-body] -> 设置 HTTP_CODE / BODY
+              m=$1; u=$2; b=${3:-}
+              printf 'API %s %s -> ' "$m" "$u"
               if [ -n "$b" ]; then
-                curl -sS -o "$out" -w '%{http_code}' -X "$m" -H "$AUTH" -H "$JSON" -H "$ACCEPT" -d "$b" "$u"
+                out=$(curl -sS -w '\n__CODE__%{http_code}' -X "$m" -H "$AUTH" -H "$JSON" -H "$ACCEPT" -d "$b" "$u")
               else
-                curl -sS -o "$out" -w '%{http_code}' -X "$m" -H "$AUTH" -H "$ACCEPT" "$u"
+                out=$(curl -sS -w '\n__CODE__%{http_code}' -X "$m" -H "$AUTH" -H "$ACCEPT" "$u")
               fi
+              HTTP_CODE=${out##*__CODE__}
+              BODY=${out%__CODE__*}
+              echo "$HTTP_CODE"
             }
-            failjson() { # 非预期响应：打印并终止
-              echo "API $1 -> HTTP $2"; cat "$3"; exit 1
+            failbody() { # 非预期响应：打印响应体并终止
+              echo "API $1 -> HTTP $2, body:"; printf '%s\n' "$3"; exit 1
             }
             # 幂等：同 Tag 的旧 Release 先删后建（404=尚无，跳过）
-            code=$(apijson GET "$API/$REPO/-/releases/tags/console-$VER" "$RTMP/ufi-old.json")
-            if [ "$code" = "200" ]; then
-              old=$(python3 -c 'import json,sys;d=json.load(open(sys.argv[1]));print(d.get("id") or d.get("release_id",""))' "$RTMP/ufi-old.json")
+            apijson GET "$API/$REPO/-/releases/tags/console-$VER"
+            if [ "$HTTP_CODE" = "200" ]; then
+              old=$(printf '%s' "$BODY" | python3 -c 'import json,sys;d=json.load(sys.stdin);print(d.get("id") or d.get("release_id",""))')
               if [ -n "$old" ]; then
-                code=$(apijson DELETE "$API/$REPO/-/releases/$old" "$RTMP/ufi-old-del.json")
-                [ "$code" = "200" ] || failjson "delete old release" "$code" "$RTMP/ufi-old-del.json"
+                apijson DELETE "$API/$REPO/-/releases/$old"
+                [ "$HTTP_CODE" = "200" ] || failbody "delete old release" "$HTTP_CODE" "$BODY"
               fi
             fi
             # 先建 tag 再建 Release（Release 不负责建 tag；tag 已存在时容忍建 tag 失败）
-            code=$(apijson POST "$API/$REPO/-/git/tags" "$RTMP/ufi-tag.json" "{\"name\":\"console-$VER\",\"target\":\"main\",\"message\":\"UFI Console $VER\"}")
-            if [ "$code" != "200" ] && [ "$code" != "201" ]; then
-              code=$(apijson GET "$API/$REPO/-/git/tags/console-$VER" "$RTMP/ufi-tag.json")
+            apijson POST "$API/$REPO/-/git/tags" "{\"name\":\"console-$VER\",\"target\":\"main\",\"message\":\"UFI Console $VER\"}"
+            if [ "$HTTP_CODE" != "200" ] && [ "$HTTP_CODE" != "201" ]; then
+              apijson GET "$API/$REPO/-/git/tags/console-$VER"
             fi
-            [ "$code" = "200" ] || [ "$code" = "201" ] || failjson "create tag console-$VER" "$code" "$RTMP/ufi-tag.json"
+            [ "$HTTP_CODE" = "200" ] || [ "$HTTP_CODE" = "201" ] || failbody "create tag console-$VER" "$HTTP_CODE" "$BODY"
             POST_DATA=$(python3 -c 'import json,sys;print(json.dumps({"tag_name":"console-"+sys.argv[1],"name":"UFI Console "+sys.argv[1],"body":sys.argv[2],"make_latest":"true"}))' "$VER" "UFI Console 全量更新包 $VER（云构建自动发布）。下载 zip 后在设备管理页「本地更新」上传安装；.sha256 用于校验完整性。")
-            code=$(apijson POST "$API/$REPO/-/releases" "$POST_DATA" "$RTMP/ufi-rel.json")
-            [ "$code" = "200" ] || [ "$code" = "201" ] || failjson "create release" "$code" "$RTMP/ufi-rel.json"
-            RID=$(python3 -c 'import json,sys;d=json.load(open(sys.argv[1]));print(d.get("id") or d.get("release_id"))' "$RTMP/ufi-rel.json")
-            [ -n "$RID" ] || { echo "no release id in:"; cat "$RTMP/ufi-rel.json"; exit 1; }
+            apijson POST "$API/$REPO/-/releases" "$POST_DATA"
+            [ "$HTTP_CODE" = "200" ] || [ "$HTTP_CODE" = "201" ] || failbody "create release" "$HTTP_CODE" "$BODY"
+            RID=$(printf '%s' "$BODY" | python3 -c 'import json,sys;d=json.load(sys.stdin);print(d.get("id") or d.get("release_id"))')
+            [ -n "$RID" ] || { echo "no release id in:"; printf '%s\n' "$BODY"; exit 1; }
             upload() {
               f=$1; name=$2
-              code=$(apijson POST "$API/$REPO/-/releases/$RID/asset-upload-url" "{\"asset_name\":\"$name\",\"size\":$(stat -c%s "$f"),\"overwrite\":true}" "$RTMP/ufi-up.json")
-              [ "$code" = "200" ] || failjson "asset upload-url $name" "$code" "$RTMP/ufi-up.json"
-              URL=$(python3 -c 'import json,sys;d=json.load(open(sys.argv[1]));print(d.get("upload_url") or d.get("url") or d.get("uploadUrl",""))' "$RTMP/ufi-up.json")
-              TOKEN=$(python3 -c 'import json,sys;d=json.load(open(sys.argv[1]));print(d.get("upload_token") or d.get("token") or d.get("uploadToken",""))' "$RTMP/ufi-up.json")
+              apijson POST "$API/$REPO/-/releases/$RID/asset-upload-url" "{\"asset_name\":\"$name\",\"size\":$(stat -c%s "$f"),\"overwrite\":true}"
+              [ "$HTTP_CODE" = "200" ] || [ "$HTTP_CODE" = "201" ] || failbody "asset upload-url $name" "$HTTP_CODE" "$BODY"
+              URL=$(printf '%s' "$BODY" | python3 -c 'import json,sys;d=json.load(sys.stdin);print(d.get("upload_url") or d.get("url") or d.get("uploadUrl",""))')
+              TOKEN=$(printf '%s' "$BODY" | python3 -c 'import json,sys;d=json.load(sys.stdin);print(d.get("upload_token") or d.get("token") or d.get("uploadToken",""))')
               if [ -z "$URL" ] || [ -z "$TOKEN" ]; then
-                echo "asset upload-url missing keys in response:"; cat "$RTMP/ufi-up.json"; exit 1
+                echo "asset upload-url missing keys in response:"; printf '%s\n' "$BODY"; exit 1
               fi
-              upcode=$(curl -sS -o "$RTMP/ufi-put.out" -w '%{http_code}' -X PUT --upload-file "$f" "$URL")
+              upcode=$(curl -sS -L -o /dev/null -w '%{http_code}' -X PUT --upload-file "$f" "$URL")
+              echo "upload $name PUT -> $upcode"
               if [ "$upcode" != "200" ]; then
-                upcode=$(curl -sS -o "$RTMP/ufi-put.out" -w '%{http_code}' -X POST --data-binary "@$f" "$URL")
+                upcode=$(curl -sS -L -o /dev/null -w '%{http_code}' -X POST --data-binary "@$f" "$URL")
+                echo "upload $name POST -> $upcode"
               fi
-              [ "$upcode" = "200" ] || failjson "asset PUT/POST $name" "$upcode" "$RTMP/ufi-put.out"
-              code=$(apijson POST "$API/$REPO/-/releases/$RID/asset-upload-confirmation/$TOKEN/$name" "$RTMP/ufi-conf.json")
-              [ "$code" = "200" ] || failjson "asset confirm $name" "$code" "$RTMP/ufi-conf.json"
+              [ "$upcode" = "200" ] || { echo "asset upload $name failed"; exit 1; }
+              apijson POST "$API/$REPO/-/releases/$RID/asset-upload-confirmation/$TOKEN/$name"
+              [ "$HTTP_CODE" = "200" ] || [ "$HTTP_CODE" = "201" ] || failbody "asset confirm $name" "$HTTP_CODE" "$BODY"
               echo "uploaded: $name"
             }
             upload "$ZIP" "atour-ufi-console-$VER-arm.zip"
