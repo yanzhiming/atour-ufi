@@ -138,7 +138,7 @@ main:
             if [ "$code" != "200" ] && [ "$code" != "201" ]; then
               code=$(apijson GET "$API/$REPO/-/git/tags/console-$VER" /tmp/ufi-tag.json)
             fi
-            [ "$code" = "200" ] || failjson "create tag console-$VER" "$code" /tmp/ufi-tag.json
+            [ "$code" = "200" ] || [ "$code" = "201" ] || failjson "create tag console-$VER" "$code" /tmp/ufi-tag.json
             POST_DATA=$(python3 -c 'import json,sys;print(json.dumps({"tag_name":"console-"+sys.argv[1],"name":"UFI Console "+sys.argv[1],"body":sys.argv[2],"make_latest":"true"}))' "$VER" "UFI Console 全量更新包 $VER（云构建自动发布）。下载 zip 后在设备管理页「本地更新」上传安装；.sha256 用于校验完整性。")
             code=$(apijson POST "$API/$REPO/-/releases" "$POST_DATA" /tmp/ufi-rel.json)
             [ "$code" = "200" ] || [ "$code" = "201" ] || failjson "create release" "$code" /tmp/ufi-rel.json
