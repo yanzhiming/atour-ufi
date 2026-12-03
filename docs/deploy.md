@@ -113,6 +113,54 @@ adb shell "sh /mnt/userdata/atour-ufi/current/sbin/cloud-off.sh"
 - **页面回滚**：新版本处于「待确认」期间，在「本地更新」页一键回滚；
 - **ADB 回滚**：`manage.sh stop` → `activate.sh --rollback <旧release_id>` → `manage.sh start`（不改动开机自启配置）。
 
+## 部署故障排查（实战踩坑）
+
+### ADB push 大文件卡死
+
+**症状**：`adb push` 单个大文件（如 `bin/atour-ufi-dev`，约 1.4 MB）长时间无进度直至超时，小文件推送正常；设备端 `adb shell` 通道始终正常。
+
+**原因**：USB bulk 传输瞬时停滞，与链路状态有关，间歇性出现。
+
+**处置**（按顺序尝试）：
+
+1. 直接重试（停滞常为瞬态，过一会再推往往就成功）；
+2. 主机重启 ADB 服务栈后重试：`adb kill-server && adb start-server`；
+3. **分块传输**（确定性绕过）：主机切分 → 逐块推送（每块失败重试 3 次）→ 设备拼接 → MD5 校验：
+
+```sh
+# 主机
+cd <发布目录>/bin
+split -b 256K atour-ufi-dev dev-chunk-
+md5sum atour-ufi-dev
+# 逐块推送（本仓库 tools/dfu-rescue 同目录工作法）
+for c in dev-chunk-*; do adb push "$c" "/mnt/userdata/atour-ufi/staging/<REL>/bin/$c"; done
+
+# 设备（adb shell）
+cd /mnt/userdata/atour-ufi/staging/<REL>/bin
+cat dev-chunk-* > atour-ufi-dev && md5sum atour-ufi-dev   # 必须与主机一致
+rm dev-chunk-*                                            # 校验通过后再删，否则 activate.sh 文件计数校验会失败
+```
+
+> 注意：拼接产物与分片必须在校验通过后删除——staging 里多出任何非清单文件都会导致 `activate.sh` 的完整性校验失败。
+
+### 设备存储写满（No space left on device）
+
+**症状**：`adb push` 报告成功但文件实际被写坏（静默截断）；后续 `activate.sh` 报 `release integrity check failed`；拼接大文件时报 `No space left on device`。
+
+**原因**：`/mnt/userdata` 分区仅 24 MB，多个历史版本（每版约 3.8 MB）并存极易写满。磁盘满时写入不报错但数据损坏，隐蔽性高。
+
+**处置**：
+
+1. 查看空间：`adb shell "df /mnt/userdata"`；
+2. 清理旧版本释放空间（保留 `current` 指向的运行版本与最近一个可回退版本）：
+
+```sh
+adb shell "rm -rf /mnt/userdata/atour-ufi/releases/<旧release_id>"
+```
+
+3. 磁盘满期间推送过的文件**一律视为可疑**：重推后再执行激活（`activate.sh` 的 MANIFEST.md5 逐文件校验会揪出所有损坏项，按报错文件名补推即可）；
+4. 校验通过后如报"文件计数不符"（`files != listed`），检查 staging 目录是否混入了非清单文件（如 zip 包本体、分片残留），删除后重试。
+
 ## 注意事项
 
 - 同一更新包适用于设备固件 B01 / B03 / B04，运行时自动探测硬件差异，无需区分下载；
