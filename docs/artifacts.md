@@ -1,0 +1,68 @@
+# 构建产物与文件说明
+
+发布流水线（「发布版本」按钮）产出的全部文件，以及更新包内每个文件的用途。
+
+## 发布附件（Releases）
+
+| 产物 | 说明 |
+| --- | --- |
+| `atour-ufi-console-<版本>-arm.zip` | 全量更新包（浏览器「本地更新」上传） |
+| `atour-ufi-console-<版本>-arm.zip.sha256` | 更新包 SHA-256 校验文件（`<摘要>  <文件名>`） |
+
+## 更新包（zip）根目录
+
+| 文件/目录 | 说明 |
+| --- | --- |
+| `UPDATE.json` | 仅存在于 zip 内的包元数据：`id`（如 `ufi_0_1_26120317`）、`version`、`min_space_kb`（安装所需空间）、`created_at` |
+| `MANIFEST.md5` | 包内全部文件的 MD5 清单，激活时逐项校验 |
+| `cloud-ca.pem` | DigiCert Global Root G2 根证书，云端激活服务的 TLS 校验 |
+| `www/` | 管理后台前端（Vue 构建产物） |
+| `bin/` | 可执行程序与运维脚本 |
+
+## `www/` 目录
+
+| 文件/目录 | 说明 |
+| --- | --- |
+| `index.html` | 前端入口页 |
+| `assets/` | 构建出的 JS/CSS 资源，页面级按需加载 |
+| `favicon.ico`、`favicon.svg` | 站点图标 |
+| `privacy-policy.html` | 隐私政策页 |
+
+## `bin/` 目录
+
+### 主程序（ARM 静态二进制）
+
+| 文件 | 说明 |
+| --- | --- |
+| `atour-ufi-web` | 管理后台主进程：HTTP 服务（80 端口）、登录认证、静态资源托管、API 路由 |
+| `atour-ufi-dev` | 设备适配进程：AT 短信、hostapd、LAN/电量读取、诊断、outbox；仅监听受限 UNIX socket（0600），无 TCP 端口 |
+| `atour-ufi-agent` | 可选飞书短信推送代理 |
+
+### 部署与运维脚本
+
+| 文件 | 说明 |
+| --- | --- |
+| `activate.sh` | 校验清单与必需文件后，将 `current` 原子切换到指定版本；`--rollback` 回滚到旧版本 |
+| `manage.sh` | 管理服务启停：先启动设备适配（`atour-ufi-dev`），再启动管理面（`atour-ufi-web`）与可选推送代理 |
+| `api-launch.sh` | `atour-ufi-web` 启动包装（经 `daemon-runner` 脱离 adb shell 进程组） |
+| `dev-launch.sh` | `atour-ufi-dev` 启动包装（创建受限 socket、进程组脱离） |
+| `agent-launch.sh` | 飞书推送代理启动包装（日志写入 FOTA 目录） |
+| `agent-control.sh` | 飞书推送代理的启用/停用与启停控制，启用状态写入受保护配置 |
+| `dhcp-reload.sh` | LAN DHCP 配置写入后重启受管 udhcpd |
+| `update-unpack.sh` | 校验并解压浏览器上传的更新包到 `staging/<id>/`（BusyBox 兼容） |
+| `update-apply.sh` | 独立激活/回滚执行器，由 `atour-ufi-web` 经 `daemon-runner` 启动（BusyBox 兼容） |
+| `cloud-off.sh` | 停用原厂云控/遥测组件（自动备份、幂等、可恢复） |
+
+### 编译工具（C 静态小工具）
+
+| 文件 | 说明 |
+| --- | --- |
+| `switch-release` | 原子切换 release 目录的助手 |
+| `pid-match` | 校验进程 PID 与可执行路径是否匹配 |
+| `ip-ready` | 检测本机指定地址是否就绪（绑定临时端口探测） |
+| `daemon-runner` | 将一次性服务命令脱离 adb shell 进程组的守护化启动器 |
+| `ufi-dev-client` | 维护客户端：通过 UNIX socket 调用 `atour-ufi-dev`（长度前缀 + JSON，一连接一请求） |
+
+## 发布目录（本地构建）
+
+`make release` 在 `build/` 下同时生成与 zip 内容一致的目录 `atour-ufi-console-<版本>-arm/`（不含 `UPDATE.json`，该文件在打 zip 时生成），便于 ADB 首次部署时直接推送。

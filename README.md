@@ -17,6 +17,8 @@ ATOUR UFI 是一套面向随身 Wi-Fi 设备的自研本地管理平台与配套
 sha256sum -c atour-ufi-console-<版本>-arm.zip.sha256
 ```
 
+更新包内每个文件的说明见 [docs/artifacts.md](docs/artifacts.md)。
+
 ## 教程
 
 部署与更新的完整步骤见 [docs/deploy.md](docs/deploy.md)。
