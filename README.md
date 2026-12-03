@@ -30,5 +30,7 @@ ATOUR UFI 是一套面向随身 Wi-Fi 设备的自研本地管理平台与配套
 
 ## 许可证
 
-本仓库为专有许可：除 `tools/dfu-rescue/loader/` 中明确标注 AGPL/GPL 的组件外，仅授权在自有设备上个人非商业使用；禁止再分发、修改或商业使用。详见 [LICENSE](LICENSE)（中英双语）。
+Copyright (c) 2026 yanzhiming.
+
+本仓库内容采用 [AGPL-3.0](LICENSE)（GNU Affero General Public License v3.0）。`tools/dfu-rescue/loader/` 中的 U-Boot 等第三方组件仍适用其各自许可证，见该目录 `LICENSES/`。
 

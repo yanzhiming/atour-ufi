@@ -45,7 +45,7 @@
 
 ## 许可证
 
-本仓库除 `tools/dfu-rescue/loader/` 中明确标注 AGPL/GPL 的组件外，均为专有内容：仅授权在自有设备上个人非商业使用，禁止再分发、修改或商业使用。详见 [LICENSE](LICENSE)（中英双语）。
+本仓库内容采用 [AGPL-3.0](LICENSE)。`tools/dfu-rescue/loader/` 中的 U-Boot 等第三方组件仍适用其各自许可证。
 
 ## 按现状提供
 
