@@ -31,11 +31,19 @@ adb shell "cut -d' ' -f1 /proc/uptime"        # 开机时长（秒）：刚重�
 ## 第 1 步：获取发布包【AI 必做】
 
 ```sh
-curl -s https://cnb.cool/yanzhiming/atour-ufi/atour-ufi/-/releases/latest
-# 解析 JSON：tag_name 与 assets 中 atour-ufi-console-<版本>-arm.zip 及 .sha256 的下载地址
+# latest 接口 307 重定向到最新 tag 页，从重定向地址提取 tag（已验证无需登录）
+TAG=$(curl -s -o /dev/null -w '%{redirect_url}' \
+      "https://cnb.cool/yanzhiming/atour-ufi/atour-ufi/-/releases/latest" | sed 's|.*/tag/||')
+echo "latest tag: $TAG"
+# 下载（该 URL 模式支持未登录直接下载，已验证）
+curl -sL -o pkg.zip \
+  "https://cnb.cool/yanzhiming/atour-ufi/atour-ufi/-/releases/download/$TAG/atour-ufi-console-${TAG#console-}-arm.zip"
+curl -sL -o pkg.zip.sha256 \
+  "https://cnb.cool/yanzhiming/atour-ufi/atour-ufi/-/releases/download/$TAG/atour-ufi-console-${TAG#console-}-arm.zip.sha256"
 ```
 
-- 下载 `https://cnb.cool/yanzhiming/atour-ufi/atour-ufi/-/releases/download/<tag>/<文件名>` 到临时目录；
+- 【AI 必做】`sha256sum -c pkg.zip.sha256` 校验通过后才可部署；失败则重新下载，禁止跳过校验；
+- 解压（zip 根目录含 `bin/ sbin/ www/ certs/ MANIFEST.md5 UPDATE.json`），解压后按 activate.sh 要求移除 `UPDATE.json` 再推送到设备。
 - 【AI 必做】`sha256sum -c` 校验通过后才可部署；失败则重新下载，禁止跳过校验；
 - 解压（zip 根目录含 `bin/ sbin/ www/ certs/ MANIFEST.md5 UPDATE.json`）。
 
