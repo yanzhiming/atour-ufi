@@ -8,9 +8,8 @@ ATOUR UFI 是一套面向随身 Wi-Fi 设备的自研本地管理平台与配套
 
 ## 下载
 
-设备管理后台的 ARM 全量更新包见 [Releases](https://cnb.cool/yanzhiming/atour-ufi/atour-ufi/-/releases)，下载 zip 后在设备管理页「本地更新」上传安装。
-
-包内每个文件的说明见 [docs/artifacts.md](docs/artifacts.md)。
+- 设备管理后台的 ARM 全量更新包见 [Releases](https://cnb.cool/yanzhiming/atour-ufi/atour-ufi/-/releases)，下载 zip 后在设备管理页「本地更新」上传安装。
+- 更新包内每个文件的说明见 [docs/artifacts.md](docs/artifacts.md)。
 
 ## 部署
 
