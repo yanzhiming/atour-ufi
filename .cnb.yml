@@ -111,12 +111,14 @@ main:
             AUTH="Authorization: Bearer $CNB_TOKEN"
             JSON='Content-Type: application/json'
             # 所有 API 调用都保留 HTTP 状态与响应体，失败可从日志直接定位
+            # CNB API 要求显式 Accept（curl 默认 */* 会 406）
+            ACCEPT='Accept: application/json'
             apijson() { # method url outfile [json-body] -> 响应体落盘，stdout 打印状态码
               m=$1; u=$2; out=$3; b=${4:-}
               if [ -n "$b" ]; then
-                curl -sS -o "$out" -w '%{http_code}' -X "$m" -H "$AUTH" -H "$JSON" -d "$b" "$u"
+                curl -sS -o "$out" -w '%{http_code}' -X "$m" -H "$AUTH" -H "$JSON" -H "$ACCEPT" -d "$b" "$u"
               else
-                curl -sS -o "$out" -w '%{http_code}' -X "$m" -H "$AUTH" "$u"
+                curl -sS -o "$out" -w '%{http_code}' -X "$m" -H "$AUTH" -H "$ACCEPT" "$u"
               fi
             }
             failjson() { # 非预期响应：打印并终止
