@@ -15,30 +15,23 @@
 | --- | --- |
 | `UPDATE.json` | 仅存在于 zip 内的包元数据：`id`（如 `ufi_0_1_26120317`）、`version`、`min_space_kb`（安装所需空间）、`created_at` |
 | `MANIFEST.md5` | 包内全部文件的 MD5 清单，激活时逐项校验 |
-| `cloud-ca.pem` | DigiCert Global Root G2 根证书，云端激活服务的 TLS 校验 |
+| `bin/` | 原生程序（ARM 静态二进制） |
+| `sbin/` | 部署与运维脚本（`/bin/sh`） |
 | `www/` | 管理后台前端（Vue 构建产物） |
-| `bin/` | 可执行程序与运维脚本 |
+| `certs/` | 证书（云端激活服务的根证书） |
 
-## `www/` 目录
-
-| 文件/目录 | 说明 |
-| --- | --- |
-| `index.html` | 前端入口页 |
-| `assets/` | 构建出的 JS/CSS 资源，页面级按需加载 |
-| `favicon.ico`、`favicon.svg` | 站点图标 |
-| `privacy-policy.html` | 隐私政策页 |
-
-## `bin/` 目录
-
-### 主程序（ARM 静态二进制）
+## `bin/` 目录（原生程序）
 
 | 文件 | 说明 |
 | --- | --- |
 | `atour-ufi-web` | 管理后台主进程：HTTP 服务（80 端口）、登录认证、静态资源托管、API 路由 |
 | `atour-ufi-dev` | 设备适配进程：AT 短信、hostapd、LAN/电量读取、诊断、outbox；仅监听受限 UNIX socket（0600），无 TCP 端口 |
 | `atour-ufi-agent` | 可选飞书短信推送代理 |
+| `switch-release` | 原子切换 release 目录的助手 |
+| `pid-match` | 校验进程 PID 与可执行路径是否匹配 |
+| `daemon-runner` | 将一次性服务命令脱离 adb shell 进程组的守护化启动器 |
 
-### 部署与运维脚本
+## `sbin/` 目录（运维脚本）
 
 | 文件 | 说明 |
 | --- | --- |
@@ -53,13 +46,24 @@
 | `update-apply.sh` | 独立激活/回滚执行器，由 `atour-ufi-web` 经 `daemon-runner` 启动（BusyBox 兼容） |
 | `cloud-off.sh` | 停用原厂云控/遥测组件（自动备份、幂等、可恢复） |
 
-### 编译工具（C 静态小工具）
+## `www/` 目录
+
+| 文件/目录 | 说明 |
+| --- | --- |
+| `index.html` | 前端入口页 |
+| `assets/` | 构建出的 JS/CSS 资源，页面级按需加载 |
+| `favicon.ico`、`favicon.svg` | 站点图标 |
+| `privacy-policy.html` | 隐私政策页 |
+
+## `certs/` 目录
 
 | 文件 | 说明 |
 | --- | --- |
-| `switch-release` | 原子切换 release 目录的助手 |
-| `pid-match` | 校验进程 PID 与可执行路径是否匹配 |
-| `daemon-runner` | 将一次性服务命令脱离 adb shell 进程组的守护化启动器 |
+| `cloud-ca.pem` | DigiCert Global Root G2 根证书，云端激活服务的 TLS 校验；激活时安装为 `$ROOT/cloud-ca.pem` |
+
+## 目录布局说明
+
+- `bin/` 只放可执行程序，`sbin/` 只放脚本，`www/` 为前端，`certs/` 为证书，各自独立分类。
 
 ## 发布目录（本地构建）
 

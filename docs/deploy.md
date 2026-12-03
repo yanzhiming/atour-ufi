@@ -23,8 +23,8 @@
 REL=ufi_0_1_26120317        # 以发布包内 UPDATE.json 的 id 为准
 adb shell "mkdir -p /mnt/userdata/mf936/staging/$REL"
 adb push <解压后的发布目录>/. "/mnt/userdata/mf936/staging/$REL/"
-adb shell "sh /mnt/userdata/mf936/staging/$REL/bin/activate.sh $REL"
-adb shell "sh /mnt/userdata/mf936/current/bin/manage.sh start"
+adb shell "sh /mnt/userdata/mf936/staging/$REL/sbin/activate.sh $REL"
+adb shell "sh /mnt/userdata/mf936/current/sbin/manage.sh start"
 ```
 
 | 步骤 | 说明 |
@@ -63,7 +63,7 @@ sudo ./enter_dfu.py
 原厂固件自带云控/遥测进程（设备管理、遥测日志、MQTT 云连接等）。管理后台部署后这些组件仍会按原厂启动链运行，如需停用，执行发布包自带的一键脚本（自动备份、幂等、重复执行安全）：
 
 ```sh
-adb shell "sh /mnt/userdata/mf936/current/bin/cloud-off.sh"
+adb shell "sh /mnt/userdata/mf936/current/sbin/cloud-off.sh"
 ```
 
 脚本会备份 `/etc/rc` 与相关二进制到 `/mnt/userdata/mf936/config/`，注释云控组件的开机启动行，并移除 MQTT 组件的可执行位（厂商守护进程会在运行期重新拉起它）。回退：按 `config/` 下的备份恢复后重启即可。
