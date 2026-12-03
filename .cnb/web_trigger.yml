@@ -1,0 +1,18 @@
+# 分支详情页自定义按钮：https://docs.cnb.cool/zh/build/web-trigger.html
+# 事件名 web_trigger_* 需与 .cnb.yml 中 main 分支下的事件键一致。
+branch:
+  - reg: "^main$"
+    buttons:
+      - name: 发布版本
+        description: 输入完整版本号触发完整构建，产物与 tag 均使用该版本号
+        event: web_trigger_release
+        isDefault: true
+        inputs:
+          version:
+            name: 版本号
+            type: string
+            required: true
+            placeholder: 例如 0.1.26120390
+      - name: 测试发布模块
+        description: 仅单独演练发布步骤（哑资产，秒级，结束后自动清理）
+        event: web_trigger_test_publish

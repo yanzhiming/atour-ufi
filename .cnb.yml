@@ -12,12 +12,12 @@
 # `Token` 环境变量（ufi-console 代码只读访问令牌），经 imports 注入流水线；
 # 令牌轮换时只需更新该仓库文件。安全约定：令牌只经 imports 注入，不写入本
 # 仓库；CNB_TOKEN 由平台临时签发（结束后销毁），仅用于本仓库 Release API。
-# 触发：推送本仓库自动触发；日常发版在网页「云原生构建」手动触发（web_trigger）。
-
+# 触发：不再随 push 自动构建。发版在分支详情页点自定义按钮（.cnb/web_trigger.yml）：
+#   「发布版本」输入完整版本号（如 0.1.26120390），产物与 tag 均使用该版本号；
+#   「测试发布模块」用哑资产单独演练发布步骤（秒级，自动清理）。
 main:
-  push:
-    - &build_console
-      name: build-and-release-ufi-console
+  web_trigger_release:
+    - name: build-and-release-ufi-console
       runner:
         cpus: 4
       docker:
@@ -83,12 +83,17 @@ main:
         - name: build-release
           script: |
             set -eu
+            # 版本号来自「发布版本」按钮的 version 输入，产物版本跟随发版版本
+            : "${version:?请在「发布版本」按钮中填写版本号（格式 X.Y.ZZMMDDNN）}"
+            printf '%s' "$version" | grep -Eq '^[0-9]+\.[0-9]+\.[0-9]+$' || {
+              echo "invalid version: $version（期望 X.Y.ZZMMDDNN，如 0.1.26120390）" >&2; exit 2
+            }
             cd ufi-console
-            # 新克隆没有 .build-seq，用构建 ID 哈希派生当日构建号（10..99），
-            # 避免同日多次发布得到相同版本号；BUILD_NUM 覆盖不写 .build-seq。
             SEED=${CNB_BUILD_ID:-$(date +%s)}
             export BUILD_NUM=$(( $(printf '%s' "$SEED" | cksum | cut -d' ' -f1) % 89 + 10 ))
+            export VERSION="$version"
             VER=$(sh scripts/deploy/gen-version.sh --next)
+            test "$VER" = "$version"
             echo "==> building ufi-console $VER"
             make release BUILD_NUM=$BUILD_NUM
             (cd build && sha256sum -c "atour-ufi-console-$VER-arm.zip.sha256")
@@ -101,83 +106,39 @@ main:
           # 本仓库自身的发布用流水线临时令牌 CNB_TOKEN（平台内置，无需额外配置）。
           script: |
             set -eu
-            VER=$(cat ufi-console-version.txt)
-            ZIP="ufi-console/build/atour-ufi-console-$VER-arm.zip"
-            SHA="$ZIP.sha256"
-            test -s "$ZIP" && test -s "$SHA"
-            API=https://api.cnb.cool
-            REPO=yanzhiming/atour-ufi/atour-ufi
-            : "${CNB_TOKEN:?流水线临时令牌缺失}"
-            AUTH="Authorization: Bearer $CNB_TOKEN"
-            JSON='Content-Type: application/json'
-            # CNB API 要求显式 Accept（curl 默认 */* 会 406）
-            ACCEPT='Accept: application/json'
-            # 发布步骤曾在个别构建机出现 curl (23) 写文件失败；响应体一律经
-            # stdout 捕获不落盘，逐次打印调用与状态码，失败可从日志直接定位
-            echo "==> host=$(hostname) pwd=$(pwd)"
-            curl --version | head -n 1
-            df -h . || true
-            PT=ufi-probe.$$; if printf x > "$PT" 2>/dev/null; then echo "==> workspace write OK"; rm -f "$PT"; else echo "==> workspace write FAILED"; fi
-            HTTP_CODE=
-            BODY=
-            apijson() { # method url [json-body] -> 设置 HTTP_CODE / BODY
-              m=$1; u=$2; b=${3:-}
-              printf 'API %s %s -> ' "$m" "$u"
-              if [ -n "$b" ]; then
-                out=$(curl -sS -w '\n__CODE__%{http_code}' -X "$m" -H "$AUTH" -H "$JSON" -H "$ACCEPT" -d "$b" "$u")
-              else
-                out=$(curl -sS -w '\n__CODE__%{http_code}' -X "$m" -H "$AUTH" -H "$ACCEPT" "$u")
-              fi
-              HTTP_CODE=${out##*__CODE__}
-              BODY=${out%__CODE__*}
-              echo "$HTTP_CODE"
-            }
-            failbody() { # 非预期响应：打印响应体并终止
-              echo "API $1 -> HTTP $2, body:"; printf '%s\n' "$3"; exit 1
-            }
-            # 幂等：同 Tag 的旧 Release 先删后建（404=尚无，跳过）
-            apijson GET "$API/$REPO/-/releases/tags/console-$VER"
-            if [ "$HTTP_CODE" = "200" ]; then
-              old=$(printf '%s' "$BODY" | python3 -c 'import json,sys;d=json.load(sys.stdin);print(d.get("id") or d.get("release_id",""))')
-              if [ -n "$old" ]; then
-                apijson DELETE "$API/$REPO/-/releases/$old"
-                [ "$HTTP_CODE" = "200" ] || failbody "delete old release" "$HTTP_CODE" "$BODY"
-              fi
-            fi
-            # 先建 tag 再建 Release（Release 不负责建 tag；tag 已存在时容忍建 tag 失败）
-            apijson POST "$API/$REPO/-/git/tags" "{\"name\":\"console-$VER\",\"target\":\"main\",\"message\":\"UFI Console $VER\"}"
-            if [ "$HTTP_CODE" != "200" ] && [ "$HTTP_CODE" != "201" ]; then
-              apijson GET "$API/$REPO/-/git/tags/console-$VER"
-            fi
-            [ "$HTTP_CODE" = "200" ] || [ "$HTTP_CODE" = "201" ] || failbody "create tag console-$VER" "$HTTP_CODE" "$BODY"
-            POST_DATA=$(python3 -c 'import json,sys;print(json.dumps({"tag_name":"console-"+sys.argv[1],"name":"UFI Console "+sys.argv[1],"body":sys.argv[2],"make_latest":"true"}))' "$VER" "UFI Console 全量更新包 $VER（云构建自动发布）。下载 zip 后在设备管理页「本地更新」上传安装；.sha256 用于校验完整性。")
-            apijson POST "$API/$REPO/-/releases" "$POST_DATA"
-            [ "$HTTP_CODE" = "200" ] || [ "$HTTP_CODE" = "201" ] || failbody "create release" "$HTTP_CODE" "$BODY"
-            RID=$(printf '%s' "$BODY" | python3 -c 'import json,sys;d=json.load(sys.stdin);print(d.get("id") or d.get("release_id"))')
-            [ -n "$RID" ] || { echo "no release id in:"; printf '%s\n' "$BODY"; exit 1; }
-            upload() {
-              f=$1; name=$2
-              apijson POST "$API/$REPO/-/releases/$RID/asset-upload-url" "{\"asset_name\":\"$name\",\"size\":$(stat -c%s "$f"),\"overwrite\":true}"
-              [ "$HTTP_CODE" = "200" ] || [ "$HTTP_CODE" = "201" ] || failbody "asset upload-url $name" "$HTTP_CODE" "$BODY"
-              URL=$(printf '%s' "$BODY" | python3 -c 'import json,sys;d=json.load(sys.stdin);print(d.get("upload_url") or d.get("url") or d.get("uploadUrl",""))')
-              TOKEN=$(printf '%s' "$BODY" | python3 -c 'import json,sys;d=json.load(sys.stdin);print(d.get("upload_token") or d.get("token") or d.get("uploadToken",""))')
-              if [ -z "$URL" ] || [ -z "$TOKEN" ]; then
-                echo "asset upload-url missing keys in response:"; printf '%s\n' "$BODY"; exit 1
-              fi
-              upcode=$(curl -sS -L -o /dev/null -w '%{http_code}' -X PUT --upload-file "$f" "$URL")
-              echo "upload $name PUT -> $upcode"
-              if [ "$upcode" != "200" ]; then
-                upcode=$(curl -sS -L -o /dev/null -w '%{http_code}' -X POST --data-binary "@$f" "$URL")
-                echo "upload $name POST -> $upcode"
-              fi
-              [ "$upcode" = "200" ] || { echo "asset upload $name failed"; exit 1; }
-              apijson POST "$API/$REPO/-/releases/$RID/asset-upload-confirmation/$TOKEN/$name"
-              [ "$HTTP_CODE" = "200" ] || [ "$HTTP_CODE" = "201" ] || failbody "asset confirm $name" "$HTTP_CODE" "$BODY"
-              echo "uploaded: $name"
-            }
-            upload "$ZIP" "atour-ufi-console-$VER-arm.zip"
-            upload "$SHA" "atour-ufi-console-$VER-arm.zip.sha256"
-            echo "released: https://cnb.cool/$REPO/-/releases/tag/console-$VER"
+            sh scripts/publish-release.sh
 
-  web_trigger:
-    - *build_console
+  web_trigger_test_publish:
+    - name: test-publish-release
+      runner:
+        cpus: 2
+      docker:
+        image: node:24-bookworm-slim@sha256:dc26ae92c9fb15cf6b1d63e20f0944b2efe0f115b20e00be48fb23fceb061c54
+      stages:
+        - name: publish-dry-run
+          script: |
+            set -eu
+            apt-get update -qq
+            apt-get install -y -qq --no-install-recommends python3 ca-certificates curl >/dev/null
+            VER="test-$(date +%Y%m%d%H%M%S)"
+            printf '%s' "$VER" > .test-ver
+            mkdir -p ufi-console/build
+            F="atour-ufi-console-$VER-arm.zip"
+            printf 'pipeline dry-run asset\n' > "ufi-console/build/$F"
+            ( cd ufi-console/build && sha256sum "$F" > "$F.sha256" )
+            cleanup() { # 演练产生的 Release/Tag 一并清理（尽力而为）
+              v=$(cat .test-ver 2>/dev/null || true)
+              [ -n "$v" ] || return 0
+              api=https://api.cnb.cool
+              repo=yanzhiming/atour-ufi/atour-ufi
+              auth="Authorization: Bearer ${CNB_TOKEN:-}"
+              resp=$(curl -sS -H "$auth" -H 'Accept: application/json' "$api/$repo/-/releases/tags/console-$v" || true)
+              rid=$(printf '%s' "$resp" | python3 -c 'import json,sys;d=json.load(sys.stdin);print(d.get("id") or "")' 2>/dev/null || true)
+              if [ -n "$rid" ]; then
+                echo "cleanup release $rid -> $(curl -sS -o /dev/null -w '%{http_code}' -X DELETE -H "$auth" -H 'Accept: application/json' "$api/$repo/-/releases/$rid")"
+              fi
+              echo "cleanup tag console-$v -> $(curl -sS -o /dev/null -w '%{http_code}' -X DELETE -H "$auth" -H 'Accept: application/json' "$api/$repo/-/git/tags/console-$v")"
+            }
+            trap cleanup EXIT
+            PUBLISH_VER="$VER" sh scripts/publish-release.sh
+            echo "==> publish dry-run PASS: $VER"
