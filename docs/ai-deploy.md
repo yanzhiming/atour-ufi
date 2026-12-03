@@ -25,7 +25,7 @@ adb shell "cut -d' ' -f1 /proc/uptime"        # 开机时长（秒）：刚重�
 - 输出 `installed` → 执行【升级流程】。
 - 未安装、无 `legacy-root` → 执行【首次部署】。
 - 仅 `legacy-root`（旧版本管理根）→ 同样执行【首次部署】；激活脚本会自动迁移旧根（凭据与数据全保留），向用户说明即可。
-- `adb devices` 无设备或非 root：B01/B03 的 `debug` 模式正常启动即带 ADB；B04 出厂为 `factory` 模式、ADB 不随开机启用——引导用户按机型手册恢复 ADB 后重试，不要尝试本文未列出的方法。
+- `adb devices` 无设备或非 root：B01-B03 的 `debug` 模式正常启动即带 ADB；B04 出厂为 `factory` 模式、ADB 不随开机启用——引导用户按机型手册恢复 ADB 后重试，不要尝试本文未列出的方法。
 
 ## 获取发布包（必须先校验再部署）
 
