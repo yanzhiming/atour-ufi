@@ -25,4 +25,5 @@ sha256sum -c atour-ufi-console-<版本>-arm.zip.sha256
 
 部署与更新的完整步骤见 [docs/deploy.md](docs/deploy.md)。
 AI 自动部署：把本仓库交给 AI 助手，以 [docs/ai-deploy.md](docs/ai-deploy.md) 作为指令（提示词）执行。
+设备分区与存储布局说明见 [docs/device.md](docs/device.md)。
 
