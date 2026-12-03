@@ -13,8 +13,7 @@
 # 令牌轮换时只需更新该仓库文件。安全约定：令牌只经 imports 注入，不写入本
 # 仓库；CNB_TOKEN 由平台临时签发（结束后销毁），仅用于本仓库 Release API。
 # 触发：不再随 push 自动构建。发版在分支详情页点自定义按钮（.cnb/web_trigger.yml）：
-#   「发布版本」输入完整版本号（如 0.1.26120390），产物与 tag 均使用该版本号；
-#   「测试发布模块」用哑资产单独演练发布步骤（秒级，自动清理）。
+#   「发布版本」输入完整版本号（如 0.1.26120390），产物与 tag 均使用该版本号。
 main:
   web_trigger_release:
     - name: build-and-release-ufi-console
@@ -107,38 +106,3 @@ main:
           script: |
             set -eu
             sh scripts/publish-release.sh
-
-  web_trigger_test_publish:
-    - name: test-publish-release
-      runner:
-        cpus: 2
-      docker:
-        image: node:24-bookworm-slim@sha256:dc26ae92c9fb15cf6b1d63e20f0944b2efe0f115b20e00be48fb23fceb061c54
-      stages:
-        - name: publish-dry-run
-          script: |
-            set -eu
-            apt-get update -qq
-            apt-get install -y -qq --no-install-recommends python3 ca-certificates curl >/dev/null
-            VER="test-$(date +%Y%m%d%H%M%S)"
-            printf '%s' "$VER" > .test-ver
-            mkdir -p ufi-console/build
-            F="atour-ufi-console-$VER-arm.zip"
-            printf 'pipeline dry-run asset\n' > "ufi-console/build/$F"
-            ( cd ufi-console/build && sha256sum "$F" > "$F.sha256" )
-            cleanup() { # 演练产生的 Release/Tag 一并清理（尽力而为）
-              v=$(cat .test-ver 2>/dev/null || true)
-              [ -n "$v" ] || return 0
-              api=https://api.cnb.cool
-              repo=yanzhiming/atour-ufi/atour-ufi
-              auth="Authorization: Bearer ${CNB_TOKEN:-}"
-              resp=$(curl -sS -H "$auth" -H 'Accept: application/json' "$api/$repo/-/releases/tags/console-$v" || true)
-              rid=$(printf '%s' "$resp" | python3 -c 'import json,sys;d=json.load(sys.stdin);print(d.get("id") or "")' 2>/dev/null || true)
-              if [ -n "$rid" ]; then
-                echo "cleanup release $rid -> $(curl -sS -o /dev/null -w '%{http_code}' -X DELETE -H "$auth" -H 'Accept: application/json' "$api/$repo/-/releases/$rid")"
-              fi
-              echo "cleanup tag console-$v -> $(curl -sS -o /dev/null -w '%{http_code}' -X DELETE -H "$auth" -H 'Accept: application/json' "$api/$repo/-/git/tags/console-$v")"
-            }
-            trap cleanup EXIT
-            PUBLISH_VER="$VER" sh scripts/publish-release.sh
-            echo "==> publish dry-run PASS: $VER"

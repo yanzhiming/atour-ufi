@@ -13,6 +13,3 @@ branch:
             type: string
             required: true
             placeholder: 例如 0.1.26120390
-      - name: 测试发布模块
-        description: 仅单独演练发布步骤（哑资产，秒级，结束后自动清理）
-        event: web_trigger_test_publish
