@@ -4,6 +4,8 @@
 
 # ATOUR UFI
 
+[![Latest Release](https://cnb.cool/yanzhiming/atour-ufi/atour-ufi/-/badge/release)](https://cnb.cool/yanzhiming/atour-ufi/atour-ufi/-/releases)
+
 </div>
 
 ATOUR UFI 是一套面向随身 Wi-Fi 设备的自研本地管理平台与配套工具体系，涵盖设备端管理控制台、本地更新机制、云端激活服务与设备接入工具。管理面运行在设备用户态数据目录，不修改原厂固件分区。
