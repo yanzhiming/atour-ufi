@@ -2,7 +2,12 @@
 
 ## loader / openloader.bin
 
-AGPL-3.0。完整源码见 `src/zx-loader/`、`src/openloader/`（含各自 LICENSE 与构建文件）；如需要源码归档或物理介质，可按 `SOURCE-OFFER.md` 索取。
+AGPL-3.0。完整源码见 `src/zx-loader/`、`src/openloader/`（含各自 LICENSE 与构建文件）；上游仓库：
+
+- zx-loader：<https://github.com/zx297520v3-mainline/zx297520v3-loader>
+- openloader：<https://github.com/zx297520v3-mainline/openloader>
+
+如需要源码归档或物理介质，可按 `SOURCE-OFFER.md` 索取。
 
 ## u-boot.bin
 
