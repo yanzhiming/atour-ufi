@@ -1,6 +1,6 @@
 # ADB 启用工具
 
-一键把设备 USB 组合切换为 ADB（`19d2:0581`）并启动 `adbd`：B01–B04 通用，USB 直连。切换为运行时覆盖、不写 NV，**设备重启后需重新执行**。
+一键把设备 USB 组合切换为 ADB（`19d2:0581`）并启动 `adbd`：USB 直连。切换为运行时覆盖、不写 NV，**设备重启后需重新执行**。
 
 ## 文件
 
@@ -13,7 +13,7 @@
 ## 依赖
 
 - 主机：`python3`、`adb`、sudo/root 权限；
-- B04 的 `19d2:0534` USB 通道另需 pyusb：`python3 -m pip install --user pyusb`（串口通道不需要）。
+- `19d2:0534` USB 通道另需 pyusb：`python3 -m pip install --user pyusb`（串口通道不需要）。
 
 ## 用法
 
@@ -35,17 +35,17 @@ adb devices               # 出现 19d2:0581 设备且状态为 device 即成功
 
 ## 流程
 
-1. 依次探测 `/dev/ttyUSB3` … `/dev/ttyACM*` 的 AT 通道（B01–B03 常见）；
-2. 无可用串口时回退 `19d2:0534` factory 组合的 libusb AT 接口（B04）；
+1. 依次探测 `/dev/ttyUSB3` … `/dev/ttyACM*` 的 AT 通道；
+2. 无可用串口时回退 `19d2:0534` factory 组合的 libusb AT 接口；
 3. 通过 `AT+shell` 把 `device_usb_dbg.sh` 写入设备 `/tmp/usb_dbg.sh`，回读逐行校验后执行；
 4. 等待 `19d2:0581` 枚举且存在 adb 接口（`ff/42/01`），并确认 `adb devices` 在线。
 
 设备脚本自动探测两种 gadget 路径：
 
-| 固件 | gadget 路径 |
+| gadget 路径 | 说明 |
 | --- | --- |
-| B01–B03 | `/sys/class/android_usb/android0` |
-| B04 | `/sys/devices/virtual/android_usb/android0` |
+| `/sys/class/android_usb/android0` | 存在时优先使用 |
+| `/sys/devices/virtual/android_usb/android0` | 回退路径 |
 
 固件支持 `ecm` 函数时启用 `ecm,adb,serial,diag`：新增 `usblan0` 并加入 `br0`，主机经设备 DHCP 取得 `192.168.0.2`，可直接打开 `http://192.168.0.1`；不支持则回退 `adb,serial,diag`。设备侧日志在 `/tmp/usb_dbg.log`。
 
@@ -53,10 +53,10 @@ adb devices               # 出现 19d2:0581 设备且状态为 device 即成功
 
 - 串口返回 EBUSY 通常是被主机 ModemManager 占用：`sudo systemctl stop ModemManager`（用毕再 `start`）；
 - 主机同时连接多台 `19d2` 设备时，adb 判断可能落到其它设备：只保留目标设备，或 `--port` + `--force`；
-- 脚本报“无串口、无 0534”时：B01–B03 可先在原厂网页用 `SET_DEVICE_MODE` 切到 factory（`debug_enable=2`）；B04 需以 `19d2:0534` factory 组合启动；
+- 脚本报“无串口、无 0534”时：可先在原厂网页用 `SET_DEVICE_MODE` 切到 factory（`debug_enable=2`），或使设备以 `19d2:0534` factory 组合启动；
 - 切换超时未确认 `0581` 时，断电重启后重试即可（不写 NV，无残留风险）。
 
 ## 相关文档
 
 - 部署教程「启用 ADB」：[docs/deploy.md](../../docs/deploy.md)
-- 设备说明（B04 factory 模式）：[docs/device.md](../../docs/device.md)
+- 设备说明：[docs/device.md](../../docs/device.md)
