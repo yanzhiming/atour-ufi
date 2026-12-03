@@ -23,7 +23,17 @@ adb shell "cut -d' ' -f1 /proc/uptime"        # 开机时长（秒）：刚重�
 
 - 输出 `installed` → 执行【升级流程】。
 - 未安装 → 执行【首次部署】。
-- `adb devices` 无设备或非 root：B01-B03 的 `debug` 模式正常启动即带 ADB；B04 出厂为 `factory` 模式、ADB 不随开机启用——引导用户按机型手册恢复 ADB 后重试，不要尝试本文未列出的方法。
+- `adb devices` 无设备：B01-B03 的 `debug` 模式正常启动即带 ADB；B04 出厂为 `factory` 模式、ADB 不随开机启用。此时用本仓库自带脚本一键启用（B01–B04 通用）：
+
+  ```sh
+  cd tools/adb-enable
+  sudo ./enable_adb.py      # 自动选择 AT 串口或 19d2:0534；切换时 USB 会短暂断开
+  adb devices               # 出现 19d2:0581 且状态为 device 后，重新执行第一步探测
+  ```
+
+  依赖：`python3`、`adb`、sudo；B04 的 USB 通道还需要 pyusb（`python3 -m pip install --user pyusb`，缺失时脚本会给出提示）。启用为运行时覆盖、不写 NV，**设备重启后需重跑**；串口报 EBUSY 先执行 `sudo systemctl stop ModemManager`（用毕再 `start`）。
+- 有设备但 `adb shell id` 非 root：停止操作并向用户说明（部署链路需要 root）；不要尝试提权或本文未列出的方法。
+- 两个通道都找不到设备时停止操作并向用户说明：B01–B03 需先在原厂网页用 `SET_DEVICE_MODE` 切到 factory（`debug_enable=2`）；B04 需以 `19d2:0534` factory 组合启动。不要尝试本文未列出的其它方法。
 
 ## 获取发布包（必须先校验再部署）
 
@@ -32,13 +42,14 @@ adb shell "cut -d' ' -f1 /proc/uptime"        # 开机时长（秒）：刚重�
 TAG=$(curl -s -o /dev/null -w '%{redirect_url}' \
       "https://cnb.cool/yanzhiming/atour-ufi/atour-ufi/-/releases/latest" | sed 's|.*/tag/||')
 echo "latest tag: $TAG"
-curl -sL -o pkg.zip \
-  "https://cnb.cool/yanzhiming/atour-ufi/atour-ufi/-/releases/download/$TAG/atour-ufi-console-${TAG#console-}-arm.zip"
-curl -sL -o pkg.zip.sha256 \
-  "https://cnb.cool/yanzhiming/atour-ufi/atour-ufi/-/releases/download/$TAG/atour-ufi-console-${TAG#console-}-arm.zip.sha256"
+ZIP=atour-ufi-console-${TAG#console-}-arm.zip
+curl -sL -o "$ZIP" \
+  "https://cnb.cool/yanzhiming/atour-ufi/atour-ufi/-/releases/download/$TAG/$ZIP"
+curl -sL -o "$ZIP.sha256" \
+  "https://cnb.cool/yanzhiming/atour-ufi/atour-ufi/-/releases/download/$TAG/$ZIP.sha256"
 ```
 
-必须执行 `sha256sum -c pkg.zip.sha256`，校验失败就重新下载，禁止跳过校验直接部署。解压后 zip 根目录含 `bin/ sbin/ www/ certs/ MANIFEST.md5 UPDATE.json`；推送到设备前移除 `UPDATE.json`（保持 activate.sh 清单计数校验一致）。
+必须执行 `sha256sum -c "$ZIP.sha256"`（本地文件名须与校验文件内记录的一致），校验失败就重新下载，禁止跳过校验直接部署。解压后 zip 根目录含 `bin/ sbin/ www/ certs/ MANIFEST.md5 UPDATE.json`；`UPDATE.json` 是验签元数据，`activate.sh` 激活时会自动将其移出 staging，**不要手工删除**。
 
 ## 升级流程（已安装设备）
 
@@ -55,7 +66,7 @@ TOK=$(curl -s -D - -o /dev/null -H "Origin: http://192.168.0.1" -H 'Content-Type
 
 ```sh
 curl -s -X POST -H "Authorization: Bearer $TOK" -H 'Content-Type: application/octet-stream' \
-     --data-binary @pkg.zip http://192.168.0.1/api/update/upload
+     --data-binary @"$ZIP" http://192.168.0.1/api/update/upload
 curl -s -X POST -H "Authorization: Bearer $TOK" -H 'Content-Type: application/json' \
      -d '{}' http://192.168.0.1/api/update/apply
 # 每 5 秒轮询：GET /api/update/status → phase 变为 pending_confirm 即成功
@@ -69,16 +80,19 @@ curl -s -X POST -H "Authorization: Bearer $TOK" -H 'Content-Type: application/js
 
 ```sh
 REL=<UPDATE.json 里的 id，如 ufi_0_1_26120401>
-adb shell "openssl rand -hex 32 > /mnt/userdata/atour-ufi/api.token"
+adb shell "mkdir -p /mnt/userdata/atour-ufi"
+umask 077 && openssl rand -hex 32 > api.token        # 主机生成，勿写入日志或仓库
+adb push api.token /mnt/userdata/atour-ufi/api.token
+rm -f api.token
 adb shell "chmod 600 /mnt/userdata/atour-ufi/api.token"
 adb shell "mkdir -p /mnt/userdata/atour-ufi/staging/$REL"
 adb push <解压后的发布目录>/. "/mnt/userdata/atour-ufi/staging/$REL/"
-adb shell "rm -f /mnt/userdata/atour-ufi/staging/$REL/UPDATE.json"
 adb shell "sh /mnt/userdata/atour-ufi/staging/$REL/sbin/activate.sh $REL"
 adb shell "sh /mnt/userdata/atour-ufi/current/sbin/manage.sh start"
 ```
 
-- 旧根设备说明同【升级流程】第 2 条。
+- 发布目录中的 `UPDATE.json` 保留在 staging：`activate.sh` 会自动将其移出作为验签元数据，手工删除会导致激活失败。
+- 若设备曾部署在旧管理根，`activate.sh` 会自动迁移到 `/mnt/userdata/atour-ufi`（凭据与历史版本保留），无需手工处理。
 - `adb push` 大文件卡死、设备存储写满：按 [deploy.md](deploy.md)「部署故障排查」的分块传输与清理方案处理，处理后必须重新执行完整性校验。
 
 ## 部署后必须逐项验证

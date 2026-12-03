@@ -1,0 +1,583 @@
+diff --git a/arch/arm/dts/zx297520v3.dtsi b/arch/arm/dts/zx297520v3.dtsi
+index 13afaa05..e1ebf173 100644
+--- a/arch/arm/dts/zx297520v3.dtsi
++++ b/arch/arm/dts/zx297520v3.dtsi
+@@ -70,6 +70,19 @@
+ 			skip-init;
+ 		};
+ 
++		spifc: spi@1407000 {
++			compatible = "zte,zxic-qspi";
++			reg = <0x1407000 0x1000>;
++			#address-cells = <1>;
++			#size-cells = <0>;
++
++			spi_nand: flash@0 {
++				compatible = "spi-nand";
++				reg = <0>;
++				spi-max-frequency = <50000000>;
++			};
++		};
++
+ 		usb0: usb@1500000 {
+ 			compatible = "snps,dwc2";
+ 			dr_mode = "otg";
+diff --git a/board/zx/zx297520v3/zx297520v3.env b/board/zx/zx297520v3/zx297520v3.env
+index 7b6303a1..399b020e 100644
+--- a/board/zx/zx297520v3/zx297520v3.env
++++ b/board/zx/zx297520v3/zx297520v3.env
+@@ -1 +1,2 @@
+-bootcmd=fastboot usb 0
++bootcmd=dfu 0 mtd spi-nand0
++dfu_alt_info=node raw 0x58C0000 0x20000
+diff --git a/cmd/fastboot.c b/cmd/fastboot.c
+index be84a482..669e37a7 100644
+--- a/cmd/fastboot.c
++++ b/cmd/fastboot.c
+@@ -100,6 +100,14 @@ static int do_fastboot_usb(int argc, char *const argv[],
+ 		goto exit;
+ 	}
+ 
++	/*
++	 * Drop whatever was recorded before relocation; the early buffer is
++	 * tiny and leaves the overflow flag set, which would make
++	 * "fastboot oem console" unusable for later commands.
++	 */
++	if (IS_ENABLED(CONFIG_CONSOLE_RECORD))
++		console_record_reset();
++
+ 	while (1) {
+ 		if (g_dnl_detach())
+ 			break;
+diff --git a/configs/zx297520v3_defconfig b/configs/zx297520v3_defconfig
+index 3153c42c..6cb683b4 100644
+--- a/configs/zx297520v3_defconfig
++++ b/configs/zx297520v3_defconfig
+@@ -64,3 +64,15 @@ CONFIG_USB_GADGET_DWC2_OTG=y
+ CONFIG_USB_FUNCTION_ACM=y
+ CONFIG_SHA256=y
+ CONFIG_SHA384=y
++CONFIG_MTD=y
++CONFIG_DM_MTD=y
++CONFIG_CMD_MTD=y
++CONFIG_SPI=y
++CONFIG_DM_SPI=y
++CONFIG_SPI_MEM=y
++CONFIG_MTD_SPI_NAND=y
++CONFIG_SPI_ZX_QSPI=y
++CONFIG_CONSOLE_RECORD=y
++CONFIG_FASTBOOT_CMD_OEM_CONSOLE=y
++CONFIG_CMD_DFU=y
++CONFIG_DFU_MTD=y
+diff --git a/drivers/dfu/dfu_mtd.c b/drivers/dfu/dfu_mtd.c
+index c36ac091..d9de7433 100644
+--- a/drivers/dfu/dfu_mtd.c
++++ b/drivers/dfu/dfu_mtd.c
+@@ -289,6 +289,9 @@ int dfu_fill_entity_mtd(struct dfu_entity *dfu, char *devstr, char **argv, int a
+ 	struct mtd_info *mtd;
+ 	int part;
+ 
++	/* Make sure all MTD devices (and their partitions) are probed. */
++	mtd_probe_devices();
++
+ 	mtd = get_mtd_device_nm(devstr);
+ 	if (IS_ERR_OR_NULL(mtd))
+ 		return -ENODEV;
+diff --git a/drivers/mtd/nand/spi/core.c b/drivers/mtd/nand/spi/core.c
+index 14af4264..c0a03737 100644
+--- a/drivers/mtd/nand/spi/core.c
++++ b/drivers/mtd/nand/spi/core.c
+@@ -1227,6 +1227,7 @@ static const struct spinand_manufacturer *spinand_manufacturers[] = {
+ 	&alliancememory_spinand_manufacturer,
+ 	&ato_spinand_manufacturer,
+ 	&esmt_c8_spinand_manufacturer,
++	&esmt_bf_spinand_manufacturer,
+ 	&fmsh_spinand_manufacturer,
+ 	&foresee_spinand_manufacturer,
+ 	&gigadevice_spinand_manufacturer,
+@@ -1274,6 +1275,8 @@ static int spinand_id_detect(struct spinand_device *spinand)
+ 	ret = spinand_read_id_op(spinand, 0, 0, id);
+ 	if (ret)
+ 		return ret;
++	dev_err(spinand->slave->dev, "id opcode: %02x %02x %02x %02x\n",
++		 id[0], id[1], id[2], id[3]);
+ 	ret = spinand_manufacturer_match(spinand, SPINAND_READID_METHOD_OPCODE);
+ 	if (!ret)
+ 		return 0;
+@@ -1281,6 +1284,8 @@ static int spinand_id_detect(struct spinand_device *spinand)
+ 	ret = spinand_read_id_op(spinand, 1, 0, id);
+ 	if (ret)
+ 		return ret;
++	dev_err(spinand->slave->dev, "id opcode+addr: %02x %02x %02x %02x\n",
++		 id[0], id[1], id[2], id[3]);
+ 	ret = spinand_manufacturer_match(spinand,
+ 					 SPINAND_READID_METHOD_OPCODE_ADDR);
+ 	if (!ret)
+@@ -1289,6 +1294,8 @@ static int spinand_id_detect(struct spinand_device *spinand)
+ 	ret = spinand_read_id_op(spinand, 0, 1, id);
+ 	if (ret)
+ 		return ret;
++	dev_err(spinand->slave->dev, "id opcode+dummy: %02x %02x %02x %02x\n",
++		 id[0], id[1], id[2], id[3]);
+ 	ret = spinand_manufacturer_match(spinand,
+ 					 SPINAND_READID_METHOD_OPCODE_DUMMY);
+ 
+diff --git a/drivers/mtd/nand/spi/esmt.c b/drivers/mtd/nand/spi/esmt.c
+index 6a46f3a3..4b398889 100644
+--- a/drivers/mtd/nand/spi/esmt.c
++++ b/drivers/mtd/nand/spi/esmt.c
+@@ -17,6 +17,7 @@
+ 
+ /* ESMT uses GigaDevice 0xc8 JECDEC ID on some SPI NANDs */
+ #define SPINAND_MFR_ESMT_C8			0xc8
++#define SPINAND_MFR_ESMT_BF			0xbf
+ 
+ #define ESMT_F50L1G41LB_CFG_OTP_PROTECT		BIT(7)
+ #define ESMT_F50L1G41LB_CFG_OTP_LOCK		\
+@@ -226,6 +227,23 @@ static const struct spinand_info esmt_c8_spinand_table[] = {
+ 		     SPINAND_ECCINFO(&f50l1g41lb_ooblayout, NULL)),
+ };
+ 
++/*
++ * ZTE MF936 (ZX297520) boards carry a 128MiB part which reports the raw ID
++ * 0xbf 0x01 0x00 0x00 after the READ ID address phase, instead of the usual
++ * 0xc8/0x8c ESMT JEDEC IDs.  Geometry matches F50D1G41LB.
++ */
++static const struct spinand_info esmt_bf_spinand_table[] = {
++	SPINAND_INFO("F50D1G41LB",
++		     SPINAND_ID(SPINAND_READID_METHOD_OPCODE_ADDR, 0x01),
++		     NAND_MEMORG(1, 2048, 64, 64, 1024, 20, 1, 1, 1),
++		     NAND_ECCREQ(1, 512),
++		     SPINAND_INFO_OP_VARIANTS(&read_cache_variants,
++					      &write_cache_variants,
++					      &update_cache_variants),
++		     0,
++		     SPINAND_ECCINFO(&f50l1g41lb_ooblayout, NULL)),
++};
++
+ static const struct spinand_manufacturer_ops esmt_spinand_manuf_ops = {
+ };
+ 
+@@ -236,3 +254,11 @@ const struct spinand_manufacturer esmt_c8_spinand_manufacturer = {
+ 	.nchips = ARRAY_SIZE(esmt_c8_spinand_table),
+ 	.ops = &esmt_spinand_manuf_ops,
+ };
++
++const struct spinand_manufacturer esmt_bf_spinand_manufacturer = {
++	.id = SPINAND_MFR_ESMT_BF,
++	.name = "ESMT",
++	.chips = esmt_bf_spinand_table,
++	.nchips = ARRAY_SIZE(esmt_bf_spinand_table),
++	.ops = &esmt_spinand_manuf_ops,
++};
+diff --git a/drivers/spi/Kconfig b/drivers/spi/Kconfig
+index 8c6c095a..08ac5b7f 100644
+--- a/drivers/spi/Kconfig
++++ b/drivers/spi/Kconfig
+@@ -702,4 +702,12 @@ config SYNQUACER_SPI
+ 	  be used to access the SPI interface and SPI NOR flash on platforms
+ 	  embedding this HS-SPI IP core.
+ 
++config SPI_ZX_QSPI
++	bool "ZTE ZX297520 SPI flash controller"
++	depends on SPI_MEM
++	help
++	  Enable the SPI memory controller driver for the ZTE ZX297520
++	  (zxic-qspi) SoC. It supports SPI NAND/NOR flash with polled
++	  FIFO transfers.
++
+ endif # menu "SPI Support"
+diff --git a/drivers/spi/Makefile b/drivers/spi/Makefile
+index 0dc2d23e..7e75dfda 100644
+--- a/drivers/spi/Makefile
++++ b/drivers/spi/Makefile
+@@ -88,3 +88,4 @@ obj-$(CONFIG_XILINX_SPI) += xilinx_spi.o
+ obj-$(CONFIG_ZYNQ_SPI) += zynq_spi.o
+ obj-$(CONFIG_ZYNQ_QSPI) += zynq_qspi.o
+ obj-$(CONFIG_ZYNQMP_GQSPI) += zynqmp_gqspi.o
++obj-$(CONFIG_SPI_ZX_QSPI) += zx_qspi.o
+diff --git a/drivers/spi/zx_qspi.c b/drivers/spi/zx_qspi.c
+new file mode 100644
+index 00000000..c3d14da1
+--- /dev/null
++++ b/drivers/spi/zx_qspi.c
+@@ -0,0 +1,329 @@
++// SPDX-License-Identifier: GPL-2.0
++/*
++ * SPI memory controller driver for ZTE ZX297520 (zxic-qspi).
++ *
++ * Derived from the vendor Linux driver (compatible "zte,zxic-qspi") and the
++ * downstream U-Boot driver.  Only polled FIFO transfers are implemented, no
++ * DMA and no interrupts are used.
++ */
++
++#include <dm.h>
++#include <dm/device_compat.h>
++#include <linux/bitops.h>
++#include <linux/iopoll.h>
++#include <linux/io.h>
++#include <spi.h>
++#include <spi-mem.h>
++
++#define SPIFC_VER_REG		0x00
++#define SPIFC_START_REG		0x04
++#define SPIFC_EN_REG		0x08
++#define SPIFC_CTRL0_REG		0x0c
++#define SPIFC_CTRL1_REG		0x10
++#define SPIFC_CTRL2_REG		0x14
++#define SPIFC_BYTE_NUM_REG	0x18
++#define SPIFC_ADDR_REG		0x1c
++#define SPIFC_INS_REG		0x20
++#define SPIFC_TIMING_REG	0x24
++#define SPIFC_INT_EN_REG	0x28
++#define SPIFC_INT_RAW_REG	0x2c
++#define SPIFC_INT_CLR_REG	0x30
++#define SPIFC_SW_REG		0x34
++#define SPIFC_DATA_REG		0x38
++
++/* START register */
++#define SPIFC_START		BIT(0)
++#define SPIFC_BUSY		BIT(0)
++
++/* EN register */
++#define SPIFC_EN		BIT(0)
++#define SPIFC_EN_BACK		BIT(1)
++
++/* CTRL0 register */
++#define SPIFC_SCLK_PAUSE_CLR_ALLOW	BIT(17)
++#define SPIFC_SCLK_PAUSE_EN		BIT(16)
++#define SPIFC_TXFIFO_CLR		BIT(15)
++#define SPIFC_RXFIFO_CLR		BIT(14)
++#define SPIFC_TXFIFO_THRES		BIT(10)
++#define SPIFC_RXFIFO_THRES		BIT(6)
++#define SPIFC_TX_DMA_EN			BIT(5)
++#define SPIFC_RX_DMA_EN			BIT(4)
++
++/* CTRL1 register */
++#define SPIFC_ADDR_TX_EN		BIT(4)
++#define SPIFC_DUMMY_TX_EN		BIT(2)
++#define SPIFC_READ_DATA_EN		BIT(1)
++#define SPIFC_WRITE_DATA_EN		BIT(0)
++
++/* CTRL2 register */
++#define SPIFC_DUMMY_BYTE_NUM_SHIFT	12
++#define SPIFC_DUMMY_BIT_NUM_SHIFT	8
++#define SPIFC_ADDR_BYTE_NUM_SHIFT	5
++#define SPIFC_ADDR_MULTI_LINE_EN	BIT(4)
++#define SPIFC_DATA_MULTI_LINE_EN	BIT(2)
++#define SPIFC_TRANS_MOD			BIT(0)
++
++/* INT_RAW / INT_CLR register */
++#define SPIFC_INT_TX_UNDERRUN		BIT(5)
++#define SPIFC_INT_RX_OVERRUN		BIT(4)
++#define SPIFC_INT_WDOG_OVERRUN		BIT(2)
++#define SPIFC_INT_FMT_ERR		BIT(1)
++#define SPIFC_INT_CMD_END		BIT(0)
++#define SPIFC_INT_ERR_MASK		(SPIFC_INT_TX_UNDERRUN | \
++					 SPIFC_INT_RX_OVERRUN | \
++					 SPIFC_INT_WDOG_OVERRUN | \
++					 SPIFC_INT_FMT_ERR)
++#define SPIFC_INT_CLR_ALL		0xff
++
++/* SW register */
++#define SPIFC_TX_FIFO_FREE_MASK		GENMASK(20, 16)
++#define SPIFC_RX_FIFO_CNT_MASK		GENMASK(12, 8)
++
++#define SPIFC_IDLE_TIMEOUT_US		100000
++#define SPIFC_FIFO_TIMEOUT_US		300000
++#define SPIFC_CMD_TIMEOUT_US		1000000
++
++struct zx_qspi_priv {
++	struct udevice *dev;
++	void __iomem *base;
++};
++
++static int zx_qspi_wait_idle(struct zx_qspi_priv *priv)
++{
++	u32 val;
++
++	return readl_poll_timeout(priv->base + SPIFC_START_REG, val,
++				  !(val & SPIFC_BUSY), SPIFC_IDLE_TIMEOUT_US);
++}
++
++static int zx_qspi_write_fifo(struct zx_qspi_priv *priv, const u8 *buf,
++			      unsigned int len)
++{
++	unsigned int words = DIV_ROUND_UP(len, 4);
++	unsigned int i;
++	u32 val;
++	int ret;
++
++	for (i = 0; i < words; i++) {
++		unsigned int n = min_t(unsigned int, len - i * 4, 4);
++
++		ret = readl_poll_timeout(priv->base + SPIFC_SW_REG, val,
++					 val & SPIFC_TX_FIFO_FREE_MASK,
++					 SPIFC_FIFO_TIMEOUT_US);
++		if (ret) {
++			dev_err(priv->dev, "tx fifo timeout (sw=%#x)\n", val);
++			return ret;
++		}
++
++		val = 0xffffffff;
++		memcpy(&val, buf + i * 4, n);
++		writel(val, priv->base + SPIFC_DATA_REG);
++	}
++
++	return 0;
++}
++
++static int zx_qspi_read_fifo(struct zx_qspi_priv *priv, u8 *buf,
++			     unsigned int len)
++{
++	unsigned int words = DIV_ROUND_UP(len, 4);
++	unsigned int i;
++	u32 val;
++	int ret;
++
++	for (i = 0; i < words; i++) {
++		unsigned int n = min_t(unsigned int, len - i * 4, 4);
++
++		ret = readl_poll_timeout(priv->base + SPIFC_SW_REG, val,
++					 val & SPIFC_RX_FIFO_CNT_MASK,
++					 SPIFC_FIFO_TIMEOUT_US);
++		if (ret) {
++			dev_err(priv->dev, "rx fifo timeout (sw=%#x)\n", val);
++			return ret;
++		}
++
++		val = readl(priv->base + SPIFC_DATA_REG);
++		memcpy(buf + i * 4, &val, n);
++	}
++
++	return 0;
++}
++
++static int zx_qspi_wait_cmd(struct zx_qspi_priv *priv)
++{
++	u32 status = 0;
++	int ret;
++
++	ret = readl_poll_timeout(priv->base + SPIFC_INT_RAW_REG, status,
++				 status & SPIFC_INT_CMD_END,
++				 SPIFC_CMD_TIMEOUT_US);
++	writel(SPIFC_INT_CLR_ALL, priv->base + SPIFC_INT_CLR_REG);
++
++	if (ret) {
++		dev_err(priv->dev, "command timeout (int_raw=%#x)\n", status);
++		return ret;
++	}
++
++	if (status & SPIFC_INT_ERR_MASK) {
++		dev_err(priv->dev, "transfer error (int_raw=%#x)\n", status);
++		return -EIO;
++	}
++
++	return 0;
++}
++
++static bool zx_qspi_supports_op(struct spi_slave *slave,
++				const struct spi_mem_op *op)
++{
++	if (op->cmd.buswidth != 1)
++		return false;
++	if (op->addr.nbytes && op->addr.buswidth != 1)
++		return false;
++	if (op->addr.nbytes > 4)
++		return false;
++	if (op->dummy.nbytes && op->dummy.buswidth != 1)
++		return false;
++	if (op->data.nbytes && op->data.buswidth != 1)
++		return false;
++
++	return true;
++}
++
++static int zx_qspi_exec_op(struct spi_slave *slave,
++			   const struct spi_mem_op *op)
++{
++	struct zx_qspi_priv *priv = dev_get_priv(slave->dev->parent);
++	void __iomem *base = priv->base;
++	unsigned int dummy_bits;
++	u32 ctrl1 = 0, ctrl2 = 0;
++	u32 val;
++	int ret;
++
++	ret = zx_qspi_wait_idle(priv);
++	if (ret) {
++		dev_err(priv->dev, "controller busy\n");
++		return ret;
++	}
++
++	val = readl(base + SPIFC_CTRL0_REG);
++	val &= ~(SPIFC_TX_DMA_EN | SPIFC_RX_DMA_EN);
++	val |= SPIFC_TXFIFO_CLR | SPIFC_RXFIFO_CLR |
++	       SPIFC_TXFIFO_THRES | SPIFC_RXFIFO_THRES;
++	writel(val, base + SPIFC_CTRL0_REG);
++
++	writel(SPIFC_INT_CLR_ALL, base + SPIFC_INT_CLR_REG);
++
++	if (op->addr.nbytes) {
++		ctrl1 |= SPIFC_ADDR_TX_EN;
++		ctrl2 |= (op->addr.nbytes - 1) << SPIFC_ADDR_BYTE_NUM_SHIFT;
++		if (op->addr.buswidth == 4)
++			ctrl2 |= SPIFC_ADDR_MULTI_LINE_EN;
++	}
++
++	if (op->dummy.nbytes) {
++		dummy_bits = op->dummy.nbytes * 8 / op->dummy.buswidth;
++		ctrl1 |= SPIFC_DUMMY_TX_EN;
++		ctrl2 |= (dummy_bits / 8) << SPIFC_DUMMY_BYTE_NUM_SHIFT;
++		ctrl2 |= (dummy_bits % 8) << SPIFC_DUMMY_BIT_NUM_SHIFT;
++	}
++
++	if (op->data.nbytes) {
++		if (op->data.dir == SPI_MEM_DATA_IN)
++			ctrl1 |= SPIFC_READ_DATA_EN;
++		else
++			ctrl1 |= SPIFC_WRITE_DATA_EN;
++		writel(op->data.nbytes - 1, base + SPIFC_BYTE_NUM_REG);
++	}
++
++	writel(ctrl1, base + SPIFC_CTRL1_REG);
++	writel(ctrl2, base + SPIFC_CTRL2_REG);
++
++	if (op->addr.nbytes)
++		writel(op->addr.val, base + SPIFC_ADDR_REG);
++
++	writel(op->cmd.opcode, base + SPIFC_INS_REG);
++	writel(SPIFC_START, base + SPIFC_START_REG);
++
++	if (op->data.nbytes) {
++		if (op->data.dir == SPI_MEM_DATA_IN)
++			ret = zx_qspi_read_fifo(priv, op->data.buf.in,
++						op->data.nbytes);
++		else
++			ret = zx_qspi_write_fifo(priv, op->data.buf.out,
++						 op->data.nbytes);
++		if (ret)
++			return ret;
++	}
++
++	return zx_qspi_wait_cmd(priv);
++}
++
++static int zx_qspi_set_speed(struct udevice *bus, uint hz)
++{
++	/* The bus clock is configured by the vendor boot loader. */
++	return 0;
++}
++
++static int zx_qspi_set_mode(struct udevice *bus, uint mode)
++{
++	return 0;
++}
++
++static const struct spi_controller_mem_ops zx_qspi_mem_ops = {
++	.supports_op	= zx_qspi_supports_op,
++	.exec_op	= zx_qspi_exec_op,
++};
++
++static const struct dm_spi_ops zx_qspi_ops = {
++	.mem_ops	= &zx_qspi_mem_ops,
++	.set_speed	= zx_qspi_set_speed,
++	.set_mode	= zx_qspi_set_mode,
++};
++
++static int zx_qspi_probe(struct udevice *dev)
++{
++	struct zx_qspi_priv *priv = dev_get_priv(dev);
++	u32 val;
++	int ret;
++
++	priv->dev = dev;
++	priv->base = dev_read_addr_ptr(dev);
++	if (!priv->base)
++		return -EINVAL;
++
++	/* The controller is normally left enabled by the boot loader. */
++	val = readl(priv->base + SPIFC_EN_REG);
++	if (!(val & SPIFC_EN_BACK)) {
++		writel(val | SPIFC_EN, priv->base + SPIFC_EN_REG);
++		ret = readl_poll_timeout(priv->base + SPIFC_EN_REG, val,
++					 val & SPIFC_EN_BACK,
++					 SPIFC_IDLE_TIMEOUT_US);
++		if (ret)
++			dev_warn(dev, "controller enable timeout (en=%#x)\n",
++				 val);
++	}
++
++	val = readl(priv->base + SPIFC_CTRL0_REG);
++	val |= SPIFC_SCLK_PAUSE_EN;
++	writel(val, priv->base + SPIFC_CTRL0_REG);
++
++	dev_info(dev, "spifc ver=%#x en=%#x\n",
++		 readl(priv->base + SPIFC_VER_REG),
++		 readl(priv->base + SPIFC_EN_REG));
++
++	return 0;
++}
++
++static const struct udevice_id zx_qspi_ids[] = {
++	{ .compatible = "zte,zxic-qspi" },
++	{ }
++};
++
++U_BOOT_DRIVER(zx_qspi) = {
++	.name		= "zx_qspi",
++	.id		= UCLASS_SPI,
++	.of_match	= zx_qspi_ids,
++	.ops		= &zx_qspi_ops,
++	.probe		= zx_qspi_probe,
++	.priv_auto	= sizeof(struct zx_qspi_priv),
++};
+diff --git a/include/linux/mtd/spinand.h b/include/linux/mtd/spinand.h
+index e9561c0a..406886a0 100644
+--- a/include/linux/mtd/spinand.h
++++ b/include/linux/mtd/spinand.h
+@@ -361,6 +361,7 @@ struct spinand_manufacturer {
+ extern const struct spinand_manufacturer alliancememory_spinand_manufacturer;
+ extern const struct spinand_manufacturer ato_spinand_manufacturer;
+ extern const struct spinand_manufacturer esmt_c8_spinand_manufacturer;
++extern const struct spinand_manufacturer esmt_bf_spinand_manufacturer;
+ extern const struct spinand_manufacturer fmsh_spinand_manufacturer;
+ extern const struct spinand_manufacturer foresee_spinand_manufacturer;
+ extern const struct spinand_manufacturer gigadevice_spinand_manufacturer;
+diff --git a/lib/rsa/rsa-sign.c b/lib/rsa/rsa-sign.c
+index 0e38c9e8..a055f659 100644
+--- a/lib/rsa/rsa-sign.c
++++ b/lib/rsa/rsa-sign.c
+@@ -21,6 +21,33 @@
+ #include <openssl/evp.h>
+ #include <openssl/engine.h>
+ 
++/*
++ * 本地构建兼容：OpenSSL 4 移除了 ENGINE API 符号，但这些路径在本项目
++ * （仅编译 host tools、不签名）不会被实际调用，用空实现让链接通过。
++ */
++#if OPENSSL_VERSION_NUMBER >= 0x40000000L
++#undef ENGINE_by_id
++#undef ENGINE_ctrl_cmd_string
++#undef ENGINE_finish
++#undef ENGINE_free
++#undef ENGINE_get_id
++#undef ENGINE_init
++#undef ENGINE_load_builtin_engines
++#undef ENGINE_load_private_key
++#undef ENGINE_load_public_key
++#undef ENGINE_set_default_RSA
++#define ENGINE_by_id(id) ((ENGINE *)0)
++#define ENGINE_ctrl_cmd_string(e, c, a, b) (0)
++#define ENGINE_finish(e) (1)
++#define ENGINE_free(e) (1)
++#define ENGINE_get_id(e) ((const char *)0)
++#define ENGINE_init(e) (0)
++#define ENGINE_load_builtin_engines() ((void)0)
++#define ENGINE_load_private_key(e, k, u, p) ((EVP_PKEY *)0)
++#define ENGINE_load_public_key(e, k, u, p) ((EVP_PKEY *)0)
++#define ENGINE_set_default_RSA(e) (0)
++#endif
++
+ static int rsa_err(const char *msg)
+ {
+ 	unsigned long sslErr = ERR_get_error();

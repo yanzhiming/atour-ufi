@@ -5,7 +5,7 @@
 
   sudo ./enter_dfu.py                 # 前提：设备已彻底关机（长按电源约 10 秒）
   sudo ./enter_dfu.py --timeout 20    # 窗口等待秒数（默认 15）
-  sudo ./enter_dfu.py --e             # 仅当 stage2 被安全启动拒绝且设备已熔断时使用
+  sudo ./enter_dfu.py --e             # 仅限自有熔断设备救砖：stage2 被安全启动拒绝时
 
 成功标志：主机枚举 19d2:0042；随后用 ./dfu_block.py list 验证 node alt。
 上传前会校验 loader 三件套的 SHA256（见 loader/README.md）。
@@ -61,7 +61,7 @@ def main() -> None:
     ap = argparse.ArgumentParser(description="wait for the 0256 window, upload the loader, wait for DFU")
     ap.add_argument("--timeout", type=int, default=15, help="0256 窗口等待秒数（默认 15）")
     ap.add_argument("--dfu-timeout", type=int, default=60, help="等待 1337:0042 枚举的秒数（默认 60）")
-    ap.add_argument("--e", action="store_true", help="loader 附加 -e（仅安全启动熔断设备）")
+    ap.add_argument("--e", action="store_true", help="loader 附加 -e（安全启动绕过；仅限自有熔断设备救砖，风险自负）")
     args = ap.parse_args()
 
     verify_binaries()
@@ -86,6 +86,7 @@ def main() -> None:
            else ["sudo"]) + [loader, "-1", os.path.join(LOADER_DIR, "openloader.bin"),
                              "-2", os.path.join(LOADER_DIR, "u-boot.bin")]
     if args.e:
+        print("WARNING: -e 使用安全启动绕过，仅限自有熔断设备救砖；风险自负")
         cmd.append("-e")
     print("uploading loader...")
     subprocess.run(cmd, check=True)

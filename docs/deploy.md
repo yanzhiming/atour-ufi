@@ -10,10 +10,36 @@
 
 ## 方式一：首次部署（ADB）
 
-适用于设备尚未安装管理后台、或需要救援的场景。前提：
+适用于设备尚未安装管理后台、或需要救援的场景。
 
-- 设备已开启 ADB（root），主机已安装 `adb`。ADB 随固件/模式不同：B01-B03 的 `debug` 模式正常启动即带 ADB，可直接使用；B04 出厂为 `factory` 模式，ADB 不随开机启用，需在每次开机后按机型流程恢复 USB 配置；
-- 已下载 Releases 页的更新包 zip 并本地校验：`sha256sum -c atour-ufi-console-<版本>-arm.zip.sha256`，解压得到发布目录。
+### 1.1 启用 ADB
+
+B01–B03 的 `debug` 模式正常启动即带 ADB，可用 `adb devices` 确认后跳过本节；B04 出厂为 `factory` 模式，ADB 不随开机启用，需在每次开机后重新切换 USB 配置。仓库自带一键脚本（`tools/adb-enable/`），B01–B04 通用，无需区分固件：
+
+| 文件 | 作用 |
+| --- | --- |
+| `enable_adb.py` | 主机侧一键启用：优先找 AT 串口（B01–B03），没有则回退 `19d2:0534` libusb 通道（B04）；写入设备脚本 → 回读校验 → 执行 → 等待 `19d2:0581` 枚举与 adb 在线 |
+| `device_usb_dbg.sh` | 设备侧切换脚本（由主机脚本自动推送）：自动探测固件 gadget 路径，按固件能力启用 ECM 并接入 `br0`，最后启动 `adbd` |
+| `atlib.py` | 公共库：AT 串口 / USB 通道 |
+
+主机依赖：`python3`、`adb`、sudo/root 权限；B04 的 USB 通道另需 pyusb（`python3 -m pip install --user pyusb`）。
+
+```sh
+cd tools/adb-enable
+sudo ./enable_adb.py      # 自动选择通道；切换时 USB 会短暂断开，属正常现象
+adb devices               # 出现 19d2:0581 设备且状态为 device 即成功
+```
+
+常用参数：`--dry-run` 只写入并回读校验、不执行切换；`--port /dev/ttyUSB3` 显式指定串口；`--usb-only` / `--serial-only` 强制单一通道。注意：
+
+- 切换是运行时覆盖、不写 NV：**设备重启后需重新执行**；
+- 串口返回 EBUSY 通常是被主机 ModemManager 占用：`sudo systemctl stop ModemManager`（用毕再 `start`）；
+- 固件支持 ECM 时切换后会新增 USB 网卡 `usblan0` 并加入 `br0`，主机经设备 DHCP 取得 `192.168.0.2`，可直接打开 `http://192.168.0.1`；不支持则自动回退为 `adb,serial,diag`；
+- 脚本报“无串口、无 0534”时：B01–B03 可先在原厂网页用 `SET_DEVICE_MODE` 切到 factory（`debug_enable=2`）；B04 需先使其以 `19d2:0534` factory 组合启动。切换超时未确认到 0581 时，断电重启后重试即可（不写 NV，无残留风险）。
+
+### 1.2 部署发布包
+
+前提：已下载 Releases 页的更新包 zip 并本地校验：`sha256sum -c atour-ufi-console-<版本>-arm.zip.sha256`，解压得到发布目录。
 
 部署命令（在发布目录所在主机执行）：
 
@@ -58,7 +84,7 @@ adb shell "sh /mnt/userdata/atour-ufi/current/sbin/manage.sh start"
 | `enter_dfu.py` | 一键进入 DFU：等待 `19d2:0256` 冷启动窗口 → SHA256 校验 loader → 上传 → 等待 `1337:0042` 枚举（非 root 自动加 sudo） |
 | `dfu_block.py` | DFU 块读写：`list` / `read` / `write`（写入自带回读 SHA256 比对） |
 | `atlib.py` | 上述脚本的公共库 |
-| `loader/` | loader 三件套（AGPLv3 / GPLv2+ 自建开源组件）+ DFU 环境，哈希钉死在 `loader/README.md` |
+| `loader/` | loader 三件套（AGPLv3 / GPLv2+ 自建开源组件）+ DFU 环境；哈希、许可证与源码见 `loader/README.md`、`loader/SOURCE.md` |
 
 主机依赖：`python3`、`dfu-util`（`dfu_block.py` 调用它，缺失时脚本会明确报错）、sudo/root 权限。
 
@@ -89,6 +115,8 @@ sudo ./enter_dfu.py
 
 # 4. 冷启动设备，按预期效果验证（例如 B04 应枚举 factory 态 19d2:0534）
 ```
+
+仅当设备已熔断且标准流程无法进入 DFU（stage2 被安全启动拒绝）时，才使用 `sudo ./enter_dfu.py --e`。该路径含安全启动绕过，仅限自有设备救砖，普通救援不要使用；执行前请确认已理解风险。
 
 ### 3.4 约束与风险
 
@@ -123,14 +151,14 @@ adb shell "sh /mnt/userdata/atour-ufi/current/sbin/cloud-off.sh"
 
 1. 直接重试（停滞常为瞬态，过一会再推往往就成功）；
 2. 主机重启 ADB 服务栈后重试：`adb kill-server && adb start-server`；
-3. **分块传输**（确定性绕过）：主机切分 → 逐块推送（每块失败重试 3 次）→ 设备拼接 → MD5 校验：
+3. **分块传输**（确定性绕过）：主机切分 → 逐块推送（中断可直接重跑）→ 设备拼接 → MD5 校验：
 
 ```sh
 # 主机
 cd <发布目录>/bin
 split -b 256K atour-ufi-dev dev-chunk-
 md5sum atour-ufi-dev
-# 逐块推送（本仓库 tools/dfu-rescue 同目录工作法）
+# 逐块推送；中断时重跑该循环（已存在的分片会被覆盖）
 for c in dev-chunk-*; do adb push "$c" "/mnt/userdata/atour-ufi/staging/<REL>/bin/$c"; done
 
 # 设备（adb shell）

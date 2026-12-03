@@ -13,12 +13,14 @@
 
 | 文件/目录 | 说明 |
 | --- | --- |
-| `UPDATE.json` | 仅存在于 zip 内的包元数据：`id`（如 `ufi_0_1_26120317`）、`version`、`min_space_kb`（安装所需空间）、`created_at` |
-| `MANIFEST.md5` | 包内全部文件的 MD5 清单，激活时逐项校验 |
+| `UPDATE.json` | 包元数据：`id`（如 `ufi_0_1_26120317`）、`version`、`min_space_kb`（安装所需空间）、`created_at`、`release_sig`（`MANIFEST.md5` 的 ed25519 签名）。激活时由 `activate.sh` 移出 staging 作为验签元数据 |
+| `MANIFEST.md5` | 除 `UPDATE.json` 与自身外全部文件的 MD5 清单，激活时逐项校验 |
 | `bin/` | 原生程序（ARM 静态二进制） |
 | `sbin/` | 部署与运维脚本（`/bin/sh`） |
 | `www/` | 管理后台前端（Vue 构建产物） |
 | `certs/` | 证书（云端激活服务的根证书） |
+
+完整性校验链：`release_sig`（`UPDATE.json`）→ `verify-release`（公钥编译期内嵌）验证 `MANIFEST.md5` → 清单覆盖包内其余全部文件；zip 本身另有 `.sha256` 附件。
 
 ## `bin/` 目录（原生程序）
 
@@ -30,6 +32,7 @@
 | `switch-release` | 原子切换 release 目录的助手 |
 | `pid-match` | 校验进程 PID 与可执行路径是否匹配 |
 | `daemon-runner` | 将一次性服务命令脱离 adb shell 进程组的守护化启动器 |
+| `verify-release` | 发布签名校验器：用编译期内嵌的 ed25519 公钥校验 `MANIFEST.md5` 的签名 |
 
 ## `sbin/` 目录（运维脚本）
 
@@ -45,6 +48,7 @@
 | `update-unpack.sh` | 校验并解压浏览器上传的更新包到 `staging/<id>/`（BusyBox 兼容） |
 | `update-apply.sh` | 独立激活/回滚执行器，由 `atour-ufi-web` 经 `daemon-runner` 启动（BusyBox 兼容） |
 | `cloud-off.sh` | 停用原厂云控/遥测组件（自动备份、幂等、可恢复） |
+| `migrate-root.sh` | 旧部署根迁移到 `/mnt/userdata/atour-ufi`（`activate.sh` 检测到旧根时自动调用，凭据与历史版本保留） |
 
 ## `www/` 目录
 
@@ -67,7 +71,7 @@
 
 ## 发布目录（本地构建）
 
-`make release` 在 `build/` 下同时生成与 zip 内容一致的目录 `atour-ufi-console-<版本>-arm/`（不含 `UPDATE.json`，该文件在打 zip 时生成），便于 ADB 首次部署时直接推送。
+`make release` 在 `build/` 下同时生成与 zip 布局一致的目录 `atour-ufi-console-<版本>-arm/`，便于 ADB 首次部署时直接推送；目录自带 `UPDATE.json`（字段与 zip 内一致，`min_space_kb` 按各自体积计算），激活时由 `activate.sh` 移出 staging 用于验签。
 
 ## 资源占用（实测）
 
