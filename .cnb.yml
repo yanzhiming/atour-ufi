@@ -98,6 +98,7 @@ main:
             printf '%s' "$VER" > ../ufi-console-version.txt
 
         - name: publish-release
+          # 本仓库自身的发布用流水线临时令牌 CNB_TOKEN（平台内置，无需额外配置）。
           script: |
             set -eu
             VER=$(cat ufi-console-version.txt)
@@ -106,6 +107,7 @@ main:
             test -s "$ZIP" && test -s "$SHA"
             API=https://api.cnb.cool
             REPO=yanzhiming/atour-ufi/atour-ufi
+            : "${CNB_TOKEN:?流水线临时令牌缺失}"
             AUTH="Authorization: Bearer $CNB_TOKEN"
             JSON='Content-Type: application/json'
             # 所有 API 调用都保留 HTTP 状态与响应体，失败可从日志直接定位
@@ -129,6 +131,12 @@ main:
                 [ "$code" = "200" ] || failjson "delete old release" "$code" /tmp/ufi-old-del.json
               fi
             fi
+            # 先建 tag 再建 Release（Release 不负责建 tag；tag 已存在时容忍建 tag 失败）
+            code=$(apijson POST "$API/$REPO/-/git/tags" /tmp/ufi-tag.json "{\"name\":\"console-$VER\",\"target\":\"main\",\"message\":\"UFI Console $VER\"}")
+            if [ "$code" != "200" ] && [ "$code" != "201" ]; then
+              code=$(apijson GET "$API/$REPO/-/git/tags/console-$VER" /tmp/ufi-tag.json)
+            fi
+            [ "$code" = "200" ] || failjson "create tag console-$VER" "$code" /tmp/ufi-tag.json
             POST_DATA=$(python3 -c 'import json,sys;print(json.dumps({"tag_name":"console-"+sys.argv[1],"name":"UFI Console "+sys.argv[1],"body":sys.argv[2],"make_latest":"true"}))' "$VER" "UFI Console 全量更新包 $VER（云构建自动发布）。下载 zip 后在设备管理页「本地更新」上传安装；.sha256 用于校验完整性。")
             code=$(apijson POST "$API/$REPO/-/releases" "$POST_DATA" /tmp/ufi-rel.json)
             [ "$code" = "200" ] || [ "$code" = "201" ] || failjson "create release" "$code" /tmp/ufi-rel.json
