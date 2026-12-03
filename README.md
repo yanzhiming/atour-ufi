@@ -53,7 +53,7 @@ adb shell "sh /mnt/userdata/mf936/current/bin/manage.sh start"
 
 ### 方式三（救援级）：下载模式 DFU / U-Boot 分区写
 
-适用于 ADB 与管理页都不可用的情况（分区数据损坏等变砖救援）。这是**最后手段**，使用前必须已按工具集手册完成原厂分区备份（工具集 `docs/firmware-backup.md`）。脚本与 loader 三件套已随本仓库分发（`tools/dfu-rescue/`，主机需自备 `python3`、`dfu-util` 与 `sudo`）：
+适用于 ADB 与管理页都不可用的情况（分区数据损坏等变砖救援）。使用前必须已完成原厂分区备份。脚本与 loader 三件套已随本仓库分发（`tools/dfu-rescue/`，主机需自备 `python3`、`dfu-util` 与 `sudo`）：
 
 ```sh
 cd tools/dfu-rescue
@@ -72,7 +72,7 @@ sudo ./enter_dfu.py
 约束与风险：
 
 - 写错分区或地址会导致设备无法启动；写入前必须存在可校验的原厂分区备份；
-- 当前 `node` alt 只覆盖 `0x58C0000 + 0x20000` 单块窗口，整分区恢复需按块循环或重建 U-Boot 环境（loader 来源与重建方式见 `tools/dfu-rescue/loader/README.md`）；
+- 当前 `node` alt 只覆盖 `0x58C0000 + 0x20000` 单块窗口，整分区恢复需按块循环或重建 U-Boot 环境；
 - 镜像必须与目标设备分区布局一致，禁止把一台设备的镜像盲写到另一台；唯一设备上不得演练此流程。
 
 ### 可选：停用原厂云控/遥测组件

@@ -1,8 +1,6 @@
 # DFU loader 三件套（stage1/stage2 与上传器）
 
-来源与构建方式见工具集仓库 `docs/loader-tools.md`
-（https://cnb.cool/yanzhiming/atour-ufi/ufi-device-toolkit）；许可证：`loader`/`openloader.bin`
-为 AGPLv3，`u-boot.bin` 为 GPLv2+（均为本项目自建的开源组件，非原厂闭源二进制）。
+许可证：`loader`/`openloader.bin` 为 AGPLv3，`u-boot.bin` 为 GPLv2+（均为本项目自建的开源组件，非原厂闭源二进制）。
 
 | 文件 | 大小 | SHA256 |
 | --- | --- | --- |
