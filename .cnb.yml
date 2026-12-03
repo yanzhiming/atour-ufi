@@ -33,7 +33,7 @@ main:
             set -eu
             apt-get update -qq
             apt-get install -y -qq --no-install-recommends \
-              gcc make python3 ca-certificates curl xz-utils bzip2 file git >/dev/null
+              gcc make libc6-dev python3 ca-certificates curl xz-utils bzip2 file git >/dev/null
 
         - name: clone-ufi-console
           # 共享密钥：atour-ufi 是公开仓，流水线临时令牌访问不到私有仓，
