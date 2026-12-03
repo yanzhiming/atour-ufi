@@ -53,17 +53,27 @@ adb shell "sh /mnt/userdata/mf936/current/bin/manage.sh start"
 
 ### 方式三（救援级）：下载模式 DFU / U-Boot 分区写
 
-适用于 ADB 与管理页都不可用的情况（userdata 分区损坏、误删发布目录导致的变砖救援）。这是**最后手段**，使用前必须已按工具集手册完成原厂分区备份：
+适用于 ADB 与管理页都不可用的情况（分区数据损坏等变砖救援）。这是**最后手段**，使用前必须已按工具集手册完成原厂分区备份（工具集 `docs/firmware-backup.md`）。脚本与 loader 三件套已随本仓库分发（`tools/dfu-rescue/`，主机需自备 `python3`、`dfu-util` 与 `sudo`）：
 
-1. 冷启动进入下载模式：`19d2:0256`（ZTE BootLoader，上电后约 7 秒窗口）→ 上传 loader → `1337:0042`（RAM U-Boot DFU）；
-2. 主机侧用工具集的 DFU 块读写工具（`devices/zte-mf936/b04/dfu_block.py`，B04 已实测验证；B01/B03 入口相同但未演练）把预组装的 userdata 分区镜像写回对应分区——镜像内含完整的发布目录（`bin/`、`www/`、`activate.sh` 等）；
-3. 写入后回读比对校验，重启设备，按「方式二」验证服务状态。
+```sh
+cd tools/dfu-rescue
+
+# 1. 设备彻底关机（长按电源约 10 秒）后：等待 0256 窗口 → 校验并上传 loader → 等待 DFU 枚举
+sudo ./enter_dfu.py
+
+# 2. 确认 node alt（0x58C0000 + 0x20000），读出当前块留作备份
+./dfu_block.py list
+./dfu_block.py read  --out block-backup-<日期>.bin
+
+# 3. 写入修复块（脚本自带回读比对），完成后重启设备
+./dfu_block.py write --in  <修复块镜像>.bin
+```
 
 约束与风险：
 
-- 写错分区或地址会导致设备无法启动；写入前必须存在可校验的原厂分区备份（见工具集 `docs/firmware-backup.md`）；
-- 镜像组装需与目标设备的分区布局一致，禁止把一台设备的分区镜像盲写到另一台；
-- 详细步骤、loader 获取与哈希核对见工具集 `docs/loader-tools.md`；唯一设备上不得演练此流程。
+- 写错分区或地址会导致设备无法启动；写入前必须存在可校验的原厂分区备份；
+- 当前 `node` alt 只覆盖 `0x58C0000 + 0x20000` 单块窗口，整分区恢复需按块循环或重建 U-Boot 环境（loader 来源与重建方式见 `tools/dfu-rescue/loader/README.md`）；
+- 镜像必须与目标设备分区布局一致，禁止把一台设备的镜像盲写到另一台；唯一设备上不得演练此流程。
 
 ### 可选：停用原厂云控/遥测组件
 
