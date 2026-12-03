@@ -19,17 +19,17 @@
 
 ```sh
 REL=ufi_0_1_26120317        # 以发布包内 UPDATE.json 的 id 为准
-adb shell "mkdir -p /mnt/userdata/mf936/staging/$REL"
-adb push <解压后的发布目录>/. "/mnt/userdata/mf936/staging/$REL/"
-adb shell "sh /mnt/userdata/mf936/staging/$REL/sbin/activate.sh $REL"
-adb shell "sh /mnt/userdata/mf936/current/sbin/manage.sh start"
+adb shell "mkdir -p /mnt/userdata/atour-ufi/staging/$REL"
+adb push <解压后的发布目录>/. "/mnt/userdata/atour-ufi/staging/$REL/"
+adb shell "sh /mnt/userdata/atour-ufi/staging/$REL/sbin/activate.sh $REL"
+adb shell "sh /mnt/userdata/atour-ufi/current/sbin/manage.sh start"
 ```
 
 | 步骤 | 说明 |
 | --- | --- |
 | `activate.sh` | 校验清单与必需文件后，将目录原子切换为当前版本；只激活，不启动进程 |
 | `manage.sh start` | 先启动设备适配服务并等待就绪，再启动管理服务与可选推送代理；需从 ADB 持久通道执行，断开即退出进程组的普通 shell 不行 |
-| 机器令牌 | 首次启动前在 `/mnt/userdata/mf936/api.token` 放置 64 位十六进制令牌（普通文件、权限 0600），用于本机服务间认证 |
+| 机器令牌 | 首次启动前在 `/mnt/userdata/atour-ufi/api.token` 放置 64 位十六进制令牌（普通文件、权限 0600），用于本机服务间认证 |
 | 首次登录 | 浏览器打开 `http://192.168.0.1`，用出厂默认密码登录并立即修改 |
 | 开机自启 | 设备重启后由 `/etc/rc` 中的自启钩子拉起服务（在 `goahead` 启动点之后后台执行：等待管理地址就绪 → `manage.sh start` 重试数次 → `dnsmasq` 兜底）。新设备需在 `/etc/rc` 中安装该钩子：修改前先备份原 rc（remount rw → cp 备份 → 追加钩子 → sync → remount ro），插入点必须在 `goahead &` 之后 |
 
@@ -100,10 +100,10 @@ sudo ./enter_dfu.py
 原厂固件自带云控/遥测进程（设备管理、遥测日志、MQTT 云连接等）。管理后台部署后这些组件仍会按原厂启动链运行，如需停用，执行发布包自带的一键脚本（自动备份、幂等、重复执行安全）：
 
 ```sh
-adb shell "sh /mnt/userdata/mf936/current/sbin/cloud-off.sh"
+adb shell "sh /mnt/userdata/atour-ufi/current/sbin/cloud-off.sh"
 ```
 
-脚本会备份 `/etc/rc` 与相关二进制到 `/mnt/userdata/mf936/config/`，注释云控组件的开机启动行，并移除 MQTT 组件的可执行位（厂商守护进程会在运行期重新拉起它）。回退：按 `config/` 下的备份恢复后重启即可。
+脚本会备份 `/etc/rc` 与相关二进制到 `/mnt/userdata/atour-ufi/config/`，注释云控组件的开机启动行，并移除 MQTT 组件的可执行位（厂商守护进程会在运行期重新拉起它）。回退：按 `config/` 下的备份恢复后重启即可。
 
 ## 版本回滚
 
