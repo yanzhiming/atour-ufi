@@ -1,0 +1,140 @@
+# CNB 云原生构建：https://docs.cnb.cool/zh/build/intro.html
+#
+# 总览仓库（公开）驱动私有 ufi-console 的云构建与发布：
+#   克隆私有仓（imports 共享密钥令牌）→ 重建 build-artifacts（zig 0.13.0 + 3×mbedTLS 3.6.2）
+#   → UI 测试 + 宿主回归 → make release（ARM 全量包 + zip + sha256）
+#   → OpenAPI 在本仓库创建 Release（tag: console-<版本>）并上传 zip/sha256 附件。
+#
+# build-artifacts/ 不入 Git（见 ufi-console/.gitignore），因此流水线先重建工具链与
+# 依赖库；mbedTLS 下载走脚本内固定的 sha256 校验，zig 解压后校验 `zig version`。
+#
+# 克隆凭据（已就位）：私有密钥仓 yanzhiming/atour-ufi/token 的 git.yml 提供
+# `Token` 环境变量（ufi-console 代码只读访问令牌），经 imports 注入流水线；
+# 令牌轮换时只需更新该仓库文件。安全约定：令牌只经 imports 注入，不写入本
+# 仓库；CNB_TOKEN 由平台临时签发（结束后销毁），仅用于本仓库 Release API。
+# 触发：推送本仓库自动触发；日常发版在网页「云原生构建」手动触发（web_trigger）。
+
+main:
+  push:
+    - &build_console
+      name: build-and-release-ufi-console
+      runner:
+        cpus: 4
+      docker:
+        image: node:24-bookworm-slim@sha256:dc26ae92c9fb15cf6b1d63e20f0944b2efe0f115b20e00be48fb23fceb061c54
+        volumes:
+          - /root/.npm:copy-on-write
+      lock:
+        key: ufi-console-release
+        cancel-in-progress: true
+      stages:
+        - name: system-deps
+          script: |
+            set -eu
+            apt-get update -qq
+            apt-get install -y -qq --no-install-recommends \
+              gcc make python3 ca-certificates curl xz-utils bzip2 file git >/dev/null
+
+        - name: clone-ufi-console
+          # 共享密钥：atour-ufi 是公开仓，流水线临时令牌访问不到私有仓，
+          # 克隆凭据必须经 imports 注入（同 ufi-cloud 的 EdgeOne 令牌模式）。
+          imports: https://cnb.cool/yanzhiming/atour-ufi/token/-/blob/main/git.yml
+          script: |
+            set -eu
+            : "${Token:?缺少克隆凭据 Token：请确认密钥仓 yanzhiming/atour-ufi/token 的 git.yml 提供 Token 变量}"
+            git clone --depth 1 https://cnb:${Token}@cnb.cool/yanzhiming/atour-ufi/ufi-console.git ufi-console
+
+        - name: toolchain-zig
+          script: |
+            set -eu
+            mkdir -p ufi-console/build-artifacts/toolchains/zig ufi-console/build-artifacts/toolchains/scripts
+            curl -fL --retry 3 -o /tmp/zig.tar.xz https://ziglang.org/download/0.13.0/zig-linux-x86_64-0.13.0.tar.xz
+            tar -xJf /tmp/zig.tar.xz -C ufi-console/build-artifacts/toolchains/zig
+            test "$(ufi-console/build-artifacts/toolchains/zig/zig-linux-x86_64-0.13.0/zig version)" = "0.13.0"
+            cat > ufi-console/build-artifacts/toolchains/scripts/zig-cc <<'WRAPPER'
+            #!/bin/sh
+            # Build helpers for the device: static ARMv6 soft-float, matching the Makefile arm target.
+            set -eu
+            DIR=$(CDPATH= cd -- "$(dirname -- "$0")" && pwd)
+            exec "$DIR/../zig/zig-linux-x86_64-0.13.0/zig" cc -target arm-linux-musleabi -mcpu=arm1136j_s "$@"
+            WRAPPER
+            chmod +x ufi-console/build-artifacts/toolchains/scripts/zig-cc
+
+        - name: mbedtls-deps
+          script: |
+            set -eu
+            cd ufi-console
+            sh scripts/deploy/build-mbedtls.sh
+            sh scripts/deploy/build-mbedtls-auth.sh
+            sh scripts/deploy/build-mbedtls-server.sh
+
+        - name: test
+          script: |
+            set -eu
+            cd ufi-console/src/atour-ufi-ui
+            npm ci --registry=https://registry.npmmirror.com
+            node --test tests/*.test.js
+            cd ../..
+            make -s -C src/atour-ufi-web
+            make -s -C src/atour-ufi-dev
+            python3 src/atour-ufi-web/tests/test_ss_api.py
+            python3 src/atour-ufi-web/tests/test_dev_ipc.py
+
+        - name: build-release
+          script: |
+            set -eu
+            cd ufi-console
+            # 新克隆没有 .build-seq，用流水线全局序号派生当日构建号（10..99），
+            # 避免同日多次发布得到相同版本号；BUILD_NUM 覆盖不写 .build-seq。
+            export BUILD_NUM=$(( ${CNB_BUILD_ID:-1} % 89 + 10 ))
+            VER=$(sh scripts/deploy/gen-version.sh --next)
+            echo "==> building ufi-console $VER"
+            make release BUILD_NUM=$BUILD_NUM
+            (cd build && sha256sum -c "atour-ufi-console-$VER-arm.zip.sha256")
+            for b in atour-ufi-web atour-ufi-dev atour-ufi-agent; do
+              file "build/atour-ufi-console-$VER-arm/bin/$b" | grep -q "ARM"
+            done
+            printf '%s' "$VER" > ../ufi-console-version.txt
+
+        - name: publish-release
+          script: |
+            set -eu
+            VER=$(cat ufi-console-version.txt)
+            ZIP="ufi-console/build/atour-ufi-console-$VER-arm.zip"
+            SHA="$ZIP.sha256"
+            test -s "$ZIP" && test -s "$SHA"
+            API=https://api.cnb.cool
+            REPO=yanzhiming/atour-ufi/atour-ufi
+            AUTH="Authorization: Bearer $CNB_TOKEN"
+            JSON='Content-Type: application/json'
+            # 幂等：同 Tag 的旧 Release 先删后建，重跑流水线安全
+            OLD=$(curl -sf -H "$AUTH" "$API/$REPO/-/releases/tags/console-$VER" \
+                  | python3 -c 'import json,sys;d=json.load(sys.stdin);print(d.get("id") or d.get("release_id",""))' || true)
+            if [ -n "$OLD" ]; then
+              curl -sf -X DELETE -H "$AUTH" "$API/$REPO/-/releases/$OLD"
+            fi
+            DESC=$(python3 -c 'import json,sys;print(json.dumps(sys.argv[1]))' \
+              "UFI Console 全量更新包 $VER（atour-ufi 云构建自动发布）。产物：atour-ufi-console-$VER-arm.zip 与 .sha256（浏览器本地更新用）；源码：私有仓 yanzhiming/atour-ufi/ufi-console（本 Release 由其 main 构建）；安装与更新见私有仓 scripts/deploy/README.md")
+            REL=$(curl -sf -X POST -H "$AUTH" -H "$JSON" \
+                  -d "{\"tag_name\":\"console-$VER\",\"name\":\"UFI Console $VER\",\"body\":$DESC,\"make_latest\":\"true\"}" \
+                  "$API/$REPO/-/releases")
+            RID=$(printf '%s' "$REL" | python3 -c 'import json,sys;d=json.load(sys.stdin);print(d.get("id") or d.get("release_id"))')
+            upload() {
+              f=$1; name=$2
+              UP=$(curl -sf -X POST -H "$AUTH" -H "$JSON" \
+                   -d "{\"asset_name\":\"$name\",\"size\":$(stat -c%s "$f"),\"overwrite\":true}" \
+                   "$API/$REPO/-/releases/$RID/asset-upload-url")
+              URL=$(printf '%s' "$UP" | python3 -c 'import json,sys;d=json.load(sys.stdin);print(d.get("upload_url") or d.get("url") or d.get("uploadUrl",""))')
+              TOKEN=$(printf '%s' "$UP" | python3 -c 'import json,sys;d=json.load(sys.stdin);print(d.get("upload_token") or d.get("token") or d.get("uploadToken",""))')
+              test -n "$URL" && test -n "$TOKEN"
+              curl -sf -X PUT --upload-file "$f" "$URL" \
+                || curl -sf -X POST --data-binary "@$f" "$URL"
+              curl -sf -X POST -H "$AUTH" "$API/$REPO/-/releases/$RID/asset-upload-confirmation/$TOKEN/$name"
+              echo "uploaded: $name"
+            }
+            upload "$ZIP" "atour-ufi-console-$VER-arm.zip"
+            upload "$SHA" "atour-ufi-console-$VER-arm.zip.sha256"
+            echo "released: https://cnb.cool/$REPO/-/releases/tag/console-$VER"
+
+  web_trigger:
+    - *build_console
