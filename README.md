@@ -10,7 +10,7 @@
 
 ATOUR UFI 是一套面向随身 Wi-Fi 设备的自研本地管理平台与配套工具体系，涵盖设备端管理控制台、本地更新机制、云端激活服务与设备接入工具。管理面运行在设备用户态数据目录，不修改原厂固件分区。
 
-> **声明**：本项目面向 ZTE（中兴微）随身 WiFi，仅提供自研管理后台的部署与自有设备管理能力，不提供任何破解方法；完整声明见 [DISCLAIMER.md](DISCLAIMER.md)。
+> **声明**：本项目面向 ZTE（中兴微）随身 WiFi，仅提供自研管理后台的部署与自有设备管理能力；完整声明见 [DISCLAIMER.md](DISCLAIMER.md)。
 
 ## 下载
 
@@ -27,10 +27,4 @@ ATOUR UFI 是一套面向随身 Wi-Fi 设备的自研本地管理平台与配套
 
 - `tools/adb-enable/`：一键启用设备 ADB（USB 直连；运行时生效，重启需重跑）。
 - `tools/dfu-rescue/`：下载模式 DFU 救援（loader 三件套与块读写脚本；许可证与源码见 `tools/dfu-rescue/loader/`）。
-
-## 许可证
-
-Copyright (c) 2026 yanzhiming.
-
-本仓库内容采用 [AGPL-3.0](LICENSE)（GNU Affero General Public License v3.0）。`tools/dfu-rescue/loader/` 中的 U-Boot 等第三方组件仍适用其各自许可证，见该目录 `LICENSES/`。
 
