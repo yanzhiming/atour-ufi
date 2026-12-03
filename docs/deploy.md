@@ -18,12 +18,15 @@
 部署命令（在发布目录所在主机执行）：
 
 ```sh
-REL=ufi_0_1_26120317        # 以发布包内 UPDATE.json 的 id 为准
+REL=ufi_0_1_26120402        # 以发布包内 UPDATE.json 的 id 为准
+adb shell "sh /mnt/userdata/atour-ufi/current/sbin/manage.sh stop"   # 已在运行时先停服
 adb shell "mkdir -p /mnt/userdata/atour-ufi/staging/$REL"
 adb push <解压后的发布目录>/. "/mnt/userdata/atour-ufi/staging/$REL/"
 adb shell "sh /mnt/userdata/atour-ufi/staging/$REL/sbin/activate.sh $REL"
 adb shell "sh /mnt/userdata/atour-ufi/current/sbin/manage.sh start"
 ```
+
+> **旧根设备（管理数据仍在 `/mnt/userdata/mf936`）同样适用**：activate.sh 检测到旧管理根会先自动迁移（凭据、短信队列、releases 全部保留，旧路径保留为兼容符号链接），再继续激活。迁移逻辑由包内 `sbin/migrate-root.sh` 完成，也可手动单独执行。
 
 | 步骤 | 说明 |
 | --- | --- |
@@ -37,7 +40,7 @@ adb shell "sh /mnt/userdata/atour-ufi/current/sbin/manage.sh start"
 
 ## 方式二：浏览器本地更新（日常升级）
 
-适用于已安装管理后台的设备。前提：能登录管理页，已下载更新包 zip。
+适用于已安装管理后台的设备。前提：能登录管理页，已下载更新包 zip。仍在旧管理根（`/mnt/userdata/mf936`）上运行的设备升级时**无需手动迁移**——激活阶段会自动完成根目录迁移。
 
 1. 登录管理后台，进入「本地更新」页；
 2. 选择下载好的 `.zip` 更新包上传（单包 ≤ 16 MB），等待校验完成；
