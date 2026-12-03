@@ -2,6 +2,8 @@
 
 ATOUR UFI 是一套面向随身 Wi-Fi 设备的自研本地管理平台与配套工具体系，涵盖设备端管理控制台、本地更新机制、云端激活服务与设备接入工具。管理面运行在设备用户态数据目录，不修改原厂固件分区。
 
+> **声明**：本项目仅提供自研管理后台的部署与自有设备管理能力，不提供任何破解方法；完整声明见 [DISCLAIMER.md](DISCLAIMER.md)。
+
 ## 下载
 
 设备管理后台（UFi Console）的 ARM 全量更新包由本仓库的 CNB 流水线构建并发布：在分支详情页点「发布版本」按钮并输入版本号触发构建，产物与 tag 均使用该版本号，见 [Releases](https://cnb.cool/yanzhiming/atour-ufi/atour-ufi/-/releases)：
