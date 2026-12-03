@@ -12,6 +12,9 @@
 # `Token` 环境变量（ufi-console 代码只读访问令牌），经 imports 注入流水线；
 # 令牌轮换时只需更新该仓库文件。安全约定：令牌只经 imports 注入，不写入本
 # 仓库；CNB_TOKEN 由平台临时签发（结束后销毁），仅用于本仓库 Release API。
+# 发布签名私钥：同一密钥仓的 release-sign.yml 提供 `RELEASE_SIGN_PEM_B64`
+# （ed25519 私钥 PEM 的 base64），注入 build-release 阶段；换密钥需同步重新
+# 发布，否则设备端 verify-release 内置的旧公钥会拒绝新包。
 # 触发：不再随 push 自动构建。发版在分支详情页点自定义按钮（.cnb/web_trigger.yml）：
 #   「发布版本」输入完整版本号（如 0.1.26120390），产物与 tag 均使用该版本号。
 main:
@@ -32,7 +35,7 @@ main:
             set -eu
             apt-get update -qq
             apt-get install -y -qq --no-install-recommends \
-              gcc make libc6-dev python3 ca-certificates curl xz-utils bzip2 file git >/dev/null
+              gcc make libc6-dev python3 ca-certificates curl xz-utils bzip2 file git openssl >/dev/null
 
         - name: clone-ufi-console
           # 共享密钥：atour-ufi 是公开仓，流水线临时令牌访问不到私有仓，
@@ -80,10 +83,14 @@ main:
             python3 src/atour-ufi-web/tests/test_dev_ipc.py
 
         - name: build-release
+          # 发布签名私钥（ed25519）经密钥仓注入，私钥不进任何代码仓；
+          # 必须是设备端 verify-release 已内置公钥对应的那把密钥，否则新包在设备上验签失败。
+          imports: https://cnb.cool/yanzhiming/atour-ufi/token/-/blob/main/release-sign.yml
           script: |
             set -eu
             # 版本号来自「发布版本」按钮的 version 输入，产物版本跟随发版版本
             : "${version:?请在「发布版本」按钮中填写版本号（格式 X.Y.ZZMMDDNN）}"
+            : "${RELEASE_SIGN_PEM_B64:?缺少发布签名私钥：请在密钥仓 yanzhiming/atour-ufi/token 的 release-sign.yml 提供 RELEASE_SIGN_PEM_B64（release-ed25519.pem 的 base64）}"
             printf '%s' "$version" | grep -Eq '^[0-9]+\.[0-9]+\.[0-9]+$' || {
               echo "invalid version: $version（期望 X.Y.ZZMMDDNN，如 0.1.26120390）" >&2; exit 2
             }
