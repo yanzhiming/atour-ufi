@@ -87,7 +87,7 @@ main:
             # 新克隆没有 .build-seq，用构建 ID 哈希派生当日构建号（10..99），
             # 避免同日多次发布得到相同版本号；BUILD_NUM 覆盖不写 .build-seq。
             SEED=${CNB_BUILD_ID:-$(date +%s)}
-            export BUILD_NUM=$(( 10#$(printf '%s' "$SEED" | cksum | cut -d' ' -f1) % 89 + 10 ))
+            export BUILD_NUM=$(( $(printf '%s' "$SEED" | cksum | cut -d' ' -f1) % 89 + 10 ))
             VER=$(sh scripts/deploy/gen-version.sh --next)
             echo "==> building ufi-console $VER"
             make release BUILD_NUM=$BUILD_NUM
