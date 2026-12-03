@@ -18,13 +18,11 @@ adb devices                                   # 设备是否连接
 adb shell id                                  # 是否 root（uid=0）
 adb shell "nv get wa_inner_version"           # 固件版本（B01/B02/B03/B04 系列），仅作记录，不作为流程门槛
 adb shell "[ -d /mnt/userdata/atour-ufi/current ] && echo installed"
-adb shell "[ -d /mnt/userdata/mf936 ] && [ ! -L /mnt/userdata/mf936 ] && echo legacy-root"
 adb shell "cut -d' ' -f1 /proc/uptime"        # 开机时长（秒）：刚重启则等待约 60 秒再操作
 ```
 
 - 输出 `installed` → 执行【升级流程】。
-- 未安装、无 `legacy-root` → 执行【首次部署】。
-- 仅 `legacy-root`（旧版本管理根）→ 同样执行【首次部署】；激活脚本会自动迁移旧根（凭据与数据全保留），向用户说明即可。
+- 未安装 → 执行【首次部署】。
 - `adb devices` 无设备或非 root：B01-B03 的 `debug` 模式正常启动即带 ADB；B04 出厂为 `factory` 模式、ADB 不随开机启用——引导用户按机型手册恢复 ADB 后重试，不要尝试本文未列出的方法。
 
 ## 获取发布包（必须先校验再部署）
@@ -63,7 +61,7 @@ curl -s -X POST -H "Authorization: Bearer $TOK" -H 'Content-Type: application/js
 # 每 5 秒轮询：GET /api/update/status → phase 变为 pending_confirm 即成功
 ```
 
-激活会自动停服 → 切换版本 → 重启服务 → 健康检查，失败自动回滚旧版本。设备若仍在旧管理根（`/mnt/userdata/mf936`），激活阶段会自动迁移到 `/mnt/userdata/atour-ufi`（凭据与数据全保留）——向用户说明即可，无需额外操作。
+激活会自动停服 → 切换版本 → 重启服务 → 健康检查，失败自动回滚旧版本。
 
 3. 上报"升级成功，是否清理旧版本释放空间？"——用户同意才执行 `POST /api/update/confirm`；不同意则保留。
 

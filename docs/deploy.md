@@ -26,11 +26,9 @@ adb shell "sh /mnt/userdata/atour-ufi/staging/$REL/sbin/activate.sh $REL"
 adb shell "sh /mnt/userdata/atour-ufi/current/sbin/manage.sh start"
 ```
 
-> **旧根设备（管理数据仍在 `/mnt/userdata/mf936`）同样适用**：activate.sh 检测到旧管理根会先自动迁移（凭据、短信队列、releases 全部保留，旧路径保留为兼容符号链接），再继续激活。迁移逻辑由包内 `sbin/migrate-root.sh` 完成，也可手动单独执行。
-
 | 步骤 | 说明 |
 | --- | --- |
-| `activate.sh` | 校验清单与必需文件后，将目录原子切换为当前版本；只激活，不启动进程 |
+| `activate.sh` | 校验发布签名、清单与必需文件后，将目录原子切换为当前版本；只激活，不启动进程 |
 | `manage.sh start` | 先启动设备适配服务并等待就绪，再启动管理服务与可选推送代理；需从 ADB 持久通道执行，断开即退出进程组的普通 shell 不行 |
 | 机器令牌 | 首次启动前在 `/mnt/userdata/atour-ufi/api.token` 放置 64 位十六进制令牌（普通文件、权限 0600），用于本机服务间认证 |
 | 首次登录 | 浏览器打开 `http://192.168.0.1`，用出厂默认密码登录并立即修改 |
@@ -40,7 +38,7 @@ adb shell "sh /mnt/userdata/atour-ufi/current/sbin/manage.sh start"
 
 ## 方式二：浏览器本地更新（日常升级）
 
-适用于已安装管理后台的设备。前提：能登录管理页，已下载更新包 zip。仍在旧管理根（`/mnt/userdata/mf936`）上运行的设备升级时**无需手动迁移**——激活阶段会自动完成根目录迁移。
+适用于已安装管理后台的设备。前提：能登录管理页，已下载更新包 zip。
 
 1. 登录管理后台，进入「本地更新」页；
 2. 选择下载好的 `.zip` 更新包上传（单包 ≤ 16 MB），等待校验完成；

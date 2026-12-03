@@ -27,7 +27,6 @@ zloader → U-Boot（主/备）→ 内核 → `/etc/rc`：先拉起厂商守护�
 
 - **`/mnt/userdata`（userdata，24 MiB）**：整个管理后台的部署根——`current` 指向运行版本、历史版本、机器令牌、云端激活令牌、验证器保险库。这是设备上唯一长期可写的数据分区，空间有限：多版本并存会写满，清理方法见 [deploy.md](deploy.md)「部署故障排查」。
 - **`/zfota`（zterw，33 MiB）**：短信推送代理的数据目录与 SQLite 短信归档，空间宽裕。
-- 管理根历史路径为 `/mnt/userdata/mf936` 的设备升级时会**自动迁移**到 `/mnt/userdata/atour-ufi`（旧路径保留兼容符号链接），详见 [deploy.md](deploy.md)。
 
 ## 只读分区的修改方式
 
