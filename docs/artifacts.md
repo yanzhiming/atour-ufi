@@ -59,9 +59,7 @@
 | --- | --- |
 | `switch-release` | 原子切换 release 目录的助手 |
 | `pid-match` | 校验进程 PID 与可执行路径是否匹配 |
-| `ip-ready` | 检测本机指定地址是否就绪（绑定临时端口探测） |
 | `daemon-runner` | 将一次性服务命令脱离 adb shell 进程组的守护化启动器 |
-| `ufi-dev-client` | 维护客户端：通过 UNIX socket 调用 `atour-ufi-dev`（长度前缀 + JSON，一连接一请求） |
 
 ## 发布目录（本地构建）
 
