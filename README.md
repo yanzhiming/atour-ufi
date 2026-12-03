@@ -28,3 +28,7 @@ ATOUR UFI 是一套面向随身 Wi-Fi 设备的自研本地管理平台与配套
 - `tools/adb-enable/`：一键启用设备 ADB（B01–B04 通用，USB 直连；运行时生效，重启需重跑）。
 - `tools/dfu-rescue/`：下载模式 DFU 救援（loader 三件套与块读写脚本；许可证与源码见 `tools/dfu-rescue/loader/`）。
 
+## 许可证
+
+本仓库为专有许可：除 `tools/dfu-rescue/loader/` 中明确标注 AGPL/GPL 的组件外，仅授权在自有设备上个人非商业使用；禁止再分发、修改或商业使用。详见 [LICENSE](LICENSE)（中英双语）。
+

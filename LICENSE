@@ -1,0 +1,67 @@
+# 专有许可证 / Proprietary License
+
+版权所有 (c) 2026 yanzhiming。保留所有权利。
+Copyright (c) 2026 yanzhiming. All rights reserved.
+
+## 中文
+
+### 有限许可
+
+在遵守本许可证的前提下，版权所有者授予你一项有限、非独占、不可转让、可撤销的许可，允许你：
+
+- 查看、下载本仓库内容及通过本项目发布的更新包；
+- 在你拥有或经授权维护的设备上，按文档部署、运行和使用本项目提供的管理后台与工具，仅限个人、非商业用途。
+
+### 限制
+
+未经版权所有者事先书面许可，你不得：
+
+- 复制、分发、发布、出租、出售、再许可或以其他方式向第三方提供本仓库内容或更新包（为在自有设备上使用而进行的必要下载与本地安装除外）；
+- 修改、翻译、演绎、反向工程或创建衍生作品，但适用法律或下述例外许可证明确允许的除外；
+- 将本仓库内容或更新包用于商业用途；
+- 移除或规避版权、许可证声明。
+
+### 例外（开源/第三方组件）
+
+- `tools/dfu-rescue/loader/` 下的 loader、openloader、U-Boot 及其源码适用其目录内各自许可证（AGPL-3.0、GPL-2.0-or-later，以及 `LICENSES/u-boot/` 中的第三方许可证），不受上述专有条款限制；
+- 其他明确标注第三方许可证的文件，适用其随附许可证。
+
+### 免责声明
+
+本仓库及更新包按“现状”提供，不附带任何明示或默示的担保，包括但不限于适销性、特定用途适用性和非侵权担保。版权所有者不对因使用本仓库产生的任何直接或间接损失承担责任。
+
+本许可证不授予任何商标、商号或服务标志的使用权。版权所有者保留追究侵权责任的权利。
+
+## English
+
+### Limited License
+
+Subject to the terms of this License, the copyright holder grants you a limited, non-exclusive, non-transferable, revocable license to:
+
+- view and download the contents of this repository and update packages published through this project;
+- deploy, run, and use the management console and tools provided by this project, in accordance with the documentation, on devices that you own or are authorized to maintain, solely for personal, non-commercial purposes.
+
+### Restrictions
+
+Without the prior written permission of the copyright holder, you may not:
+
+- copy, distribute, publish, rent, sell, sublicense, or otherwise make the contents of this repository or the update packages available to any third party (except for necessary downloads and local installation for use on devices you own);
+- modify, translate, adapt, reverse engineer, or create derivative works, except as expressly permitted by applicable law or the exceptions below;
+- use the contents of this repository or the update packages for commercial purposes;
+- remove or circumvent any copyright or license notices.
+
+### Exceptions (Open Source / Third-Party Components)
+
+- The loader, openloader, U-Boot, and their source code under `tools/dfu-rescue/loader/` are governed by their respective licenses in that directory (AGPL-3.0, GPL-2.0-or-later, and the third-party licenses in `LICENSES/u-boot/`) and are not subject to the proprietary terms above.
+- Other files expressly marked with a third-party license are governed by the accompanying license.
+
+### Disclaimer
+
+This repository and the update packages are provided "AS IS", without any express or implied warranties, including but not limited to the warranties of merchantability, fitness for a particular purpose, and non-infringement. The copyright holder shall not be liable for any direct or indirect damages arising from the use of this repository.
+
+This License does not grant any rights to use any trademarks, trade names, or service marks. The copyright holder reserves the right to pursue infringement claims.
+
+## 语言 / Language
+
+本许可证中英文版本如有不一致，以中文版本为准。
+In the event of any inconsistency between the Chinese and English versions, the Chinese version shall prevail.
