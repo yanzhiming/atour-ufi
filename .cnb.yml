@@ -21,10 +21,13 @@ main:
   web_trigger_release:
     - name: build-and-release-ufi-console
       runner:
-        cpus: 4
+        # 内存 = cpus × 2 GiB。阶段全部串行，唯一并行点是 mbedTLS 的 make -j4，
+        # 2 核 / 4 GiB 已够用，再高只是空占配额。
+        cpus: 2
       docker:
         image: node:24-bookworm-slim@sha256:dc26ae92c9fb15cf6b1d63e20f0944b2efe0f115b20e00be48fb23fceb061c54
         volumes:
+          # npm 缓存（copy-on-write：构建成功后合并回节点，仅同节点内有效）
           - /root/.npm:copy-on-write
       lock:
         key: ufi-console-release
