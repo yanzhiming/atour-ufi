@@ -6,20 +6,7 @@ ATOUR UFI 是一套面向随身 Wi-Fi 设备的自研本地管理平台与配套
 
 ## 下载
 
-设备管理后台（UFi Console）的 ARM 全量更新包由本仓库的 CNB 流水线构建并发布：在分支详情页点「发布版本」按钮并输入版本号触发构建，产物与 tag 均使用该版本号，见 [Releases](https://cnb.cool/yanzhiming/atour-ufi/atour-ufi/-/releases)：
-
-| 文件 | 用途 |
-| --- | --- |
-| `atour-ufi-console-<版本>-arm.zip` | 全量更新包（浏览器上传安装） |
-| `atour-ufi-console-<版本>-arm.zip.sha256` | 完整性校验文件 |
-
-下载后建议本地校验完整性：
-
-```sh
-sha256sum -c atour-ufi-console-<版本>-arm.zip.sha256
-```
-
-更新包内每个文件的说明见 [docs/artifacts.md](docs/artifacts.md)。
+设备管理后台的 ARM 全量更新包见 [Releases](https://cnb.cool/yanzhiming/atour-ufi/atour-ufi/-/releases)，下载 zip 后在设备管理页「本地更新」上传安装；包内每个文件的说明见 [docs/artifacts.md](docs/artifacts.md)。
 
 ## 教程
 
